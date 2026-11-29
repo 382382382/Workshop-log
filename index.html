@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Workshop Log</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@900&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
 <link rel="manifest" href="manifest.json">
 <style>
@@ -63,6 +62,10 @@
   .badge.closed { background:#777; }
   .badge.req { background:var(--red); }
   .fixRow { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
+  .vBlock { border:1px solid var(--line); border-left:4px solid var(--red); border-radius:6px; padding:10px; margin-bottom:10px; background:#fafafa; }
+  .vBlock h3 { font-family:'Orbitron', Arial, sans-serif; font-size:12px; margin:0 0 6px; text-transform:uppercase; }
+  .vPick { display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; text-align:left; background:#fff; color:var(--dark); border:1px solid var(--line); margin:0 0 6px; }
+  #pdfHost { position:absolute; left:-10000px; top:0; width:720px; background:#fff; }
   .vlabel { display:flex; align-items:center; padding:6px 0; font-weight:normal; margin:0; }
   .listEdit .item { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
   .listEdit .item span { flex:1; }
@@ -74,6 +77,7 @@
   <div class="hdrRight">
     <span id="net">Online</span>
     <span id="sync" class="small" style="color:#fff"></span>
+    <button class="secondary" onclick="showVessels()">Vessels</button>
     <button class="secondary" onclick="showSettings()">Settings</button>
     <button onclick="newJob()">New job</button>
   </div>
@@ -91,12 +95,20 @@
     </div>
     <div id="jobList"></div>
   </div>
+</section>
+
+<!-- VESSELS -->
+<section id="vesselsView" class="hidden">
   <div class="card">
-    <h2>Fixes needed on other vessels</h2>
-    <label>Search or pick a vessel</label>
-    <select id="fixVessel" onchange="showFixes()"></select>
-    <div id="fixList"></div>
+    <h2>Vessels</h2>
+    <div class="tabs">
+      <button id="vmAll" onclick="setVMode('all')">All</button>
+      <button id="vmVessel" onclick="setVMode('vessel')">By vessel</button>
+      <button id="vmJob" onclick="setVMode('job')">By job number</button>
+    </div>
+    <div id="vesselsBody"></div>
   </div>
+  <button class="secondary" onclick="showList()">Back to list</button>
 </section>
 
 <!-- SETTINGS -->
@@ -136,6 +148,9 @@
       <div><label>C car number</label><input id="ccar"></div>
       <div><label>Issue number</label><input id="issue" readonly></div>
     </div>
+    <div class="row">
+      <div><label>Status</label><select id="status" onchange="statusChanged()"><option value="open">Open</option><option value="closed">Closed</option></select></div>
+    </div>
     <label>Customer</label><select id="customer"></select>
     <label>Problem definition</label>
     <div class="field"><textarea id="problem" placeholder="What is the reported problem?"></textarea><button class="mic" onclick="dictate('problem', this)">Mic</button></div>
@@ -162,19 +177,11 @@
     <div id="others"></div>
   </div>
 
-  <button class="secondary" onclick="reportAndSave()">Report and save</button>
-  <button class="secondary" id="closeBtn" onclick="toggleClosed()">Close issue (report and save)</button>
   <button class="secondary" onclick="saveAndBack()">Save and back to list</button>
   <button class="secondary" onclick="deleteJob()">Delete job</button>
 </section>
 
-<!-- REPORT -->
-<section id="reportView" class="hidden">
-  <div class="card rep" id="reportBody"></div>
-  <button onclick="saveReportFiles()">Save Excel and PDF</button>
-  <button class="secondary" onclick="window.print()">Print</button>
-  <button class="secondary" onclick="showList()">Back to list</button>
-</section>
+<div id="pdfHost" class="card rep"></div>
 </main>
 <script>
 let jobs = [];
@@ -259,7 +266,9 @@ async function sharePost(body) {
   return res.json();
 }
 
-function pdfToBase64(el, name) {
+async function pdfToBase64(j, name) {
+  const host = $('pdfHost');
+  host.innerHTML = buildReportHTML(j);
   const opt = {
     margin: 10,
     filename: name,
@@ -268,22 +277,30 @@ function pdfToBase64(el, name) {
     jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
     pagebreak: { mode: ['css', 'avoid-all'] }
   };
-  return html2pdf().set(opt).from(el).outputPdf('datauristring').then(s => s.split(',')[1]);
+  try {
+    const uri = await html2pdf().set(opt).from(host).outputPdf('datauristring');
+    return uri.split(',')[1];
+  } finally {
+    host.innerHTML = '';
+  }
 }
 
-// Send one job to the sheet. withPdf is true when the report is on screen.
-async function syncJob(j, withPdf) {
+// Send one job (row, full job and PDF) to the shared log. Jobs are sent one at a time.
+let syncChain = Promise.resolve();
+function syncJob(j) {
+  syncChain = syncChain.then(() => doSync(j)).catch(() => false);
+  return syncChain;
+}
+
+async function doSync(j) {
   if (!SHARING) { return false; }
   if (!navigator.onLine) { j.unsent = true; persist(); setSync('Offline. Will send later'); return false; }
   try {
     setSync('Sending...');
     const copy = Object.assign({}, j);
     delete copy.unsent;
-    const body = { job: copy, row: jobRow(j) };
-    if (withPdf) {
-      body.pdfName = 'job-' + (j.issue || j.id) + '.pdf';
-      body.pdf = await pdfToBase64($('reportBody'), body.pdfName);
-    }
+    const name = 'job-' + (j.issue || j.id) + '.pdf';
+    const body = { job: copy, row: jobRow(j), pdfName: name, pdf: await pdfToBase64(j, name) };
     const r = await sharePost(body);
     if (!r.ok) { throw new Error(r.error || 'failed'); }
     j.unsent = false;
@@ -302,7 +319,7 @@ async function syncJob(j, withPdf) {
 async function sendUnsent() {
   if (!SHARING || !navigator.onLine) { return; }
   for (const j of jobs.slice()) {
-    if (j.unsent) { await syncJob(j, false); }
+    if (j.unsent) { await syncJob(j); }
   }
 }
 
@@ -338,7 +355,7 @@ async function nextSharedIssue() {
 }
 
 function hideAll() {
-  ['listView', 'editView', 'reportView', 'settingsView'].forEach(id => $(id).classList.add('hidden'));
+  ['listView', 'editView', 'vesselsView', 'settingsView'].forEach(id => $(id).classList.add('hidden'));
 }
 
 function setTab(t) { tab = t; showList(); }
@@ -370,8 +387,6 @@ function showList() {
     box.appendChild(d);
   }
   if (!shown) { box.innerHTML = '<p class="small">No ' + (tab === 'all' ? '' : tab + ' ') + 'jobs.</p>'; }
-  fillVesselPicker();
-  showFixes();
 }
 
 // ---- Settings ----
@@ -445,26 +460,19 @@ async function newJob() {
 
 function openJob(i) { current = jobs[i]; fillForm(); }
 
-async function toggleClosed() {
-  readForm();
-  const closing = current.status !== 'closed';
-  current.status = closing ? 'closed' : 'open';
-  persist();
-  updateStatus();
-  if (closing) { await reportAndSave(); } else { syncJob(current, false); }
-}
-
-async function reportAndSave() {
-  showReport();
-  await saveReportFiles();
-  await syncJob(current, true);
-}
-
 async function saveAndBack() {
   readForm();
   persist();
   showList();
-  syncJob(current, false);
+  syncJob(current);
+}
+
+// Choosing Open or Closed saves the job straight away and refreshes the sheet row and PDF
+function statusChanged() {
+  readForm();
+  persist();
+  updateStatus();
+  syncJob(current);
 }
 
 async function deleteJob() {
@@ -489,7 +497,7 @@ async function deleteJob() {
 function updateStatus() {
   const closed = current.status === 'closed';
   $('statusBadge').innerHTML = '<span class="badge' + (closed ? ' closed' : '') + '">' + (closed ? 'Closed' : 'Open') + '</span>';
-  $('closeBtn').textContent = closed ? 'Reopen issue' : 'Close issue (report and save)';
+  $('status').value = closed ? 'closed' : 'open';
 }
 
 function addFaultBox(value) {
@@ -548,46 +556,111 @@ function readOthers() {
   current.others = boxes.filter(c => c.checked).map(c => old[c.value] || { vessel: c.value, done: '' });
 }
 
-function fixVessels() {
-  const set = new Set();
+function allVesselNames() {
+  const set = new Set(settings.vessels);
   jobs.forEach(j => (j.others || []).forEach(o => set.add(o.vessel)));
   return [...set].sort();
 }
 
-function fillVesselPicker() {
-  const sel = $('fixVessel');
-  const keep = sel.value;
-  const all = fixVessels();
-  sel.innerHTML = '<option value="">Choose a vessel...</option>' + all.map(n => '<option>' + esc(n) + '</option>').join('');
-  sel.value = all.includes(keep) ? keep : '';
+// Every fix needed on a vessel: Required ones first, then Done
+function fixesFor(v) {
+  const out = [];
+  for (let i = jobs.length - 1; i >= 0; i--) {
+    (jobs[i].others || []).forEach(o => { if (o.vessel === v) { out.push({ j: jobs[i], o: o }); } });
+  }
+  return out.sort((a, b) => (a.o.done ? 1 : 0) - (b.o.done ? 1 : 0));
 }
 
-function showFixes() {
-  const v = $('fixVessel').value;
-  const box = $('fixList');
+let vMode = 'all';
+let vSel = '';
+let jSel = '';
+
+function showVessels() {
+  hideAll();
+  $('vesselsView').classList.remove('hidden');
+  renderVessels();
+}
+
+function setVMode(m) { vMode = m; vSel = ''; renderVessels(); }
+
+function fixRow(j, o, who, rerender) {
+  const row = document.createElement('div');
+  row.className = 'fixRow';
+  const done = !!o.done;
+  const title = who === 'vessel' ? esc(o.vessel) : 'Issue ' + esc(j.issue || '-') + ' from ' + esc(j.vessel || 'unknown vessel');
+  const text = who === 'vessel' ? '' : '<br><span class="small">' + esc(tidy(j.conclusion) || tidy(j.problem) || 'No description') + '</span>';
+  row.innerHTML = '<div><strong>' + title + '</strong>' +
+    '<span class="badge' + (done ? '' : ' req') + '">' + (done ? 'Done ' + esc(o.done) : 'Required') + '</span>' + text + '</div>';
+  const b = document.createElement('button');
+  b.className = 'secondary small';
+  b.textContent = done ? 'Undo' : 'Mark as done';
+  b.onclick = () => {
+    o.done = done ? '' : new Date().toISOString().slice(0, 10);
+    persist();
+    rerender();
+    syncJob(j);
+  };
+  row.appendChild(b);
+  return row;
+}
+
+function renderVessels() {
+  [['vmAll', 'all'], ['vmVessel', 'vessel'], ['vmJob', 'job']].forEach(p => { $(p[0]).className = (p[1] === vMode) ? 'on' : ''; });
+  const box = $('vesselsBody');
   box.innerHTML = '';
-  if (!v) { box.innerHTML = '<p class="small">Choose a vessel to see the fixes it needs.</p>'; return; }
-  let n = 0;
-  for (let i = jobs.length - 1; i >= 0; i--) {
-    const j = jobs[i];
-    (j.others || []).forEach(o => {
-      if (o.vessel !== v) { return; }
-      n++;
-      const row = document.createElement('div');
-      row.className = 'fixRow';
-      const done = !!o.done;
-      row.innerHTML = '<div><strong>Issue ' + esc(j.issue || '-') + '</strong> from ' + esc(j.vessel || 'unknown vessel') +
-        '<span class="badge' + (done ? '' : ' req') + '">' + (done ? 'Done ' + esc(o.done) : 'Required') + '</span><br>' +
-        '<span class="small">' + esc(tidy(j.conclusion) || tidy(j.problem) || 'No description') + '</span></div>';
-      const b = document.createElement('button');
-      b.className = 'secondary small';
-      b.textContent = done ? 'Undo' : 'Mark as done';
-      b.onclick = () => { o.done = done ? '' : new Date().toISOString().slice(0, 10); persist(); showFixes(); syncJob(j, false); };
-      row.appendChild(b);
-      box.appendChild(row);
+  const names = allVesselNames();
+  if (vMode === 'all') {
+    if (!names.length) { box.innerHTML = '<p class="small">No vessels yet. Add them in Settings.</p>'; return; }
+    names.forEach(v => {
+      const fixes = fixesFor(v);
+      const blk = document.createElement('div');
+      blk.className = 'vBlock';
+      blk.innerHTML = '<h3>' + esc(v) + '</h3>';
+      if (!fixes.length) { blk.innerHTML += '<p class="small">No jobs required</p>'; }
+      fixes.forEach(f => blk.appendChild(fixRow(f.j, f.o, 'job', renderVessels)));
+      box.appendChild(blk);
     });
+  } else if (vMode === 'vessel') {
+    if (vSel) {
+      const fixes = fixesFor(vSel);
+      const back = document.createElement('button');
+      back.className = 'secondary small';
+      back.textContent = 'All vessels';
+      back.onclick = () => { vSel = ''; renderVessels(); };
+      box.appendChild(back);
+      const h = document.createElement('h3');
+      h.textContent = vSel;
+      box.appendChild(h);
+      if (!fixes.length) { box.innerHTML += '<p class="small">No jobs required</p>'; return; }
+      fixes.forEach(f => box.appendChild(fixRow(f.j, f.o, 'job', renderVessels)));
+      return;
+    }
+    if (!names.length) { box.innerHTML = '<p class="small">No vessels yet. Add them in Settings.</p>'; return; }
+    names.forEach(v => {
+      const todo = fixesFor(v).filter(f => !f.o.done).length;
+      const b = document.createElement('button');
+      b.className = 'vPick';
+      b.innerHTML = '<span>' + esc(v) + '</span><span class="small">' + (todo ? todo + ' to do' : '') + '</span>';
+      b.onclick = () => { vSel = v; renderVessels(); };
+      box.appendChild(b);
+    });
+  } else {
+    const withFixes = jobs.filter(j => (j.others || []).length).slice().reverse();
+    if (!withFixes.length) { box.innerHTML = '<p class="small">No jobs have been marked for other vessels yet.</p>'; return; }
+    const sel = document.createElement('select');
+    sel.innerHTML = '<option value="">Pick a job number...</option>' +
+      withFixes.map(j => '<option value="' + esc(j.id) + '">Issue ' + esc(j.issue || '-') + ' - ' + esc(j.vessel || 'no vessel') + '</option>').join('');
+    sel.value = withFixes.some(j => String(j.id) === String(jSel)) ? jSel : '';
+    sel.onchange = () => { jSel = sel.value; renderVessels(); };
+    box.appendChild(sel);
+    const j = withFixes.find(x => String(x.id) === String(jSel));
+    if (!j) { return; }
+    const p = document.createElement('p');
+    p.className = 'small';
+    p.textContent = tidy(j.conclusion) || tidy(j.problem) || 'No description';
+    box.appendChild(p);
+    j.others.forEach(o => box.appendChild(fixRow(j, o, 'vessel', renderVessels)));
   }
-  if (!n) { box.innerHTML = '<p class="small">No fixes recorded for this vessel.</p>'; }
 }
 
 // ---- Form ----
@@ -598,6 +671,7 @@ function fillForm() {
   fillSelect('vessel', settings.vessels, current.vessel);
   fillSelect('customer', settings.customers, current.customer);
   $('needsOthers').checked = !!current.needsOthers;
+  $('status').value = current.status === 'closed' ? 'closed' : 'open';
   renderLines();
   renderFaults();
   renderOthers();
@@ -609,6 +683,7 @@ function fillForm() {
 
 function readForm() {
   FIELDS.forEach(f => { current[f] = $(f).value; });
+  current.status = $('status').value;
   current.vessel = $('vessel').value;
   current.customer = $('customer').value;
   readOthers();
@@ -625,12 +700,6 @@ function readForm() {
       .filter(p => p.name || p.no),
     photos: el.photoData || []
   }));
-}
-
-function saveAndList() {
-  readForm();
-  persist();
-  showList();
 }
 
 function addLine(data) {
@@ -800,10 +869,7 @@ function esc(s) {
 }
 
 // ---- Report ----
-function showReport() {
-  readForm();
-  persist();
-  const j = current;
+function buildReportHTML(j) {
   let h = '<h2>Job report</h2>';
   h += '<h3>Problem definition</h3><div class="concl">' + esc(tidy(j.problem) || 'No problem entered.') + '</div>';
   if ((j.faults || []).length) { h += '<h3>Fault codes</h3><div class="concl">' + esc(j.faults.join(', ')) + '</div>'; }
@@ -839,15 +905,13 @@ function showReport() {
   }
   let shots = '';
   lines.forEach((l, li) => {
-    (l.photos || []).forEach((s, pi) => {
+    (l.photos || []).forEach((src, pi) => {
       const cap = 'Photo ' + (li + 1) + '.' + (pi + 1) + (l.action ? ': ' + tidy(l.action) : '');
-      shots += '<figure><img src="' + s + '"><figcaption>' + esc(cap) + '</figcaption></figure>';
+      shots += '<figure><img src="' + src + '"><figcaption>' + esc(cap) + '</figcaption></figure>';
     });
   });
   if (shots) { h += '<h3 style="page-break-before:always">Photos</h3>' + shots; }
-  $('reportBody').innerHTML = h;
-  hideAll();
-  $('reportView').classList.remove('hidden');
+  return h;
 }
 
 function allParts(j) {
@@ -875,49 +939,6 @@ function jobRow(j) {
     Status: j.status === 'closed' ? 'Closed' : 'Open',
     'Other vessels needing the fix': others
   };
-}
-
-function downloadFile(name, blob) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
-function fileStem() {
-  return 'job-' + (current.issue || current.id) + '-' + (current.date || '');
-}
-
-function downloadXLSX() {
-  if (typeof XLSX === 'undefined') { alert('The Excel library did not load. Check your internet connection and refresh.'); return; }
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([jobRow(current)]), 'Job');
-  const lineRows = (current.lines || []).map((l, i) => ({
-    Line: i + 1,
-    Action: tidy(l.action),
-    Result: tidy(l.result),
-    Parts: (l.parts || []).map(p => p.name + (p.no ? ' (' + p.no + ')' : '') + (p.qty ? ' x' + p.qty : '')).join('; ')
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(lineRows.length ? lineRows : [{ Line: '' }]), 'Work lines');
-  XLSX.writeFile(wb, fileStem() + '.xlsx');
-}
-
-async function saveReportFiles() {
-  downloadXLSX();
-  const opt = {
-    margin: 10,
-    filename: fileStem() + '.pdf',
-    image: { type: 'jpeg', quality: 0.85 },
-    html2canvas: { scale: 2, useCORS: true },
-    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-    pagebreak: { mode: ['css', 'avoid-all'] }
-  };
-  try {
-    await html2pdf().set(opt).from($('reportBody')).save();
-  } catch (err) {
-    alert('The PDF could not be made. Check your internet connection and try again.');
-  }
 }
 
 // ---- Online badge and offline worker ----
