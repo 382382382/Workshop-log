@@ -163,6 +163,7 @@
 
   <button class="secondary" onclick="reportAndSave()">Report and save</button>
   <button class="secondary" id="closeBtn" onclick="toggleClosed()">Close issue (report and save)</button>
+  <button class="secondary" onclick="deleteJob()">Delete job</button>
   <button class="secondary" onclick="showList()">Back to list</button>
 </section>
 
@@ -339,7 +340,12 @@ async function reportAndSave() {
   showReport();
   await saveReportFiles();
 }
-
+function deleteJob() {
+  if (!confirm('Delete this job? This cannot be undone.')) { return; }
+  jobs = jobs.filter(j => j.id !== current.id);
+  persist();
+  showList();
+}
 function updateStatus() {
   const closed = current.status === 'closed';
   $('statusBadge').innerHTML = '<span class="badge' + (closed ? ' closed' : '') + '">' + (closed ? 'Closed' : 'Open') + '</span>';
