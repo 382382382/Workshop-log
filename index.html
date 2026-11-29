@@ -50,9 +50,9 @@
   .rep table { width:100%; border-collapse:collapse; font-size:13px; }
   .rep th, .rep td { text-align:left; padding:6px; border-bottom:1px solid var(--line); vertical-align:top; }
   .rep .meta td:first-child { width:38%; font-weight:bold; }
-  .rep figure { margin:0 0 10px; page-break-inside:avoid; break-inside:avoid; height:118mm; display:flex; flex-direction:column; }
-  .rep figure img { width:100%; flex:1; min-height:0; object-fit:contain; background:var(--grey); border-radius:6px; }
-  .rep figcaption { font-size:12px; color:#555; padding-top:4px; }
+  .rep figure { margin:0 0 12px; page-break-inside:avoid; break-inside:avoid; text-align:center; }
+  .rep figure img { display:inline-block; max-width:100%; max-height:430px; width:auto; height:auto; }
+  .rep figcaption { font-size:12px; color:#555; padding-top:4px; text-align:left; }
   #net { font-size:11px; padding:4px 8px; border-radius:10px; background:var(--green); color:#fff; font-family:Arial, sans-serif; font-weight:bold; }
   #net.off { background:#e8a800; color:#000; }
   .tabs { display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; }
@@ -65,6 +65,9 @@
   .vBlock { border:1px solid var(--line); border-left:4px solid var(--red); border-radius:6px; padding:10px; margin-bottom:10px; background:#fafafa; }
   .vBlock h3 { font-family:'Orbitron', Arial, sans-serif; font-size:12px; margin:0 0 6px; text-transform:uppercase; }
   .vPick { display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; text-align:left; background:#fff; color:var(--dark); border:1px solid var(--line); margin:0 0 6px; }
+  #busy { display:none; position:fixed; left:0; top:0; right:0; bottom:0; z-index:9999; background:rgba(40,40,45,.55); align-items:center; justify-content:center; }
+  #busy.on { display:flex; }
+  #busy div { background:#fff; color:var(--dark); font-family:'Orbitron', Arial, sans-serif; font-weight:900; text-transform:uppercase; font-size:14px; padding:18px 26px; border-radius:8px; border-bottom:4px solid var(--red); }
   .homeBtns { display:flex; gap:10px; margin-bottom:14px; }
   .homeBtns button { flex:1; margin:0; padding:20px 8px; font-size:13px; }
   .vlabel { display:flex; align-items:center; padding:6px 0; font-weight:normal; margin:0; }
@@ -83,6 +86,7 @@
     <button onclick="newJob()">New job</button>
   </div>
 </header>
+<div id="busy"><div id="busyText">Saving, please wait...</div></div>
 <main>
 
 <!-- JOB LIST (HOME) -->
@@ -290,9 +294,23 @@ async function pdfToBase64(j, name) {
 }
 
 // Send one job (row, full job and PDF) to the shared log. Jobs are sent one at a time.
+let busyCount = 0;
+function busyOn(text) {
+  busyCount++;
+  $('busyText').textContent = text || 'Saving, please wait...';
+  $('busy').classList.add('on');
+}
+function busyOff() {
+  busyCount = Math.max(0, busyCount - 1);
+  if (!busyCount) { $('busy').classList.remove('on'); }
+}
+// Grey the screen for a moment so a button cannot be pressed twice
+function busyFor(ms) { busyOn(); setTimeout(busyOff, ms || 2000); }
+
 let syncChain = Promise.resolve();
 const queuedJobs = new Set();
 function syncJob(j) {
+  busyFor(2000);
   if (queuedJobs.has(j.id)) { return syncChain; }
   queuedJobs.add(j.id);
   syncChain = syncChain.then(() => { queuedJobs.delete(j.id); return doSync(j); }).catch(() => false);
@@ -307,15 +325,28 @@ async function nextSharedBulletin() {
   } catch (err) { return null; }
 }
 
+// The boat the job came from already has the fix, so it is listed as Done
+function addHomeBoat(j) {
+  if (!j.tb || j.tbHome) { return false; }
+  j.tbHome = true;
+  if (!j.vessel) { return false; }
+  j.tbVessels = j.tbVessels || [];
+  if (!j.tbVessels.some(o => o.vessel === j.vessel)) {
+    j.tbVessels.push({ vessel: j.vessel, done: j.date || new Date().toISOString().slice(0, 10) });
+  }
+  return true;
+}
+
 // A job that needs a technical bulletin gets its number once, and keeps it
 async function ensureBulletin(j) {
   if (!j.tb || j.tbNumber) { return; }
   if (SHARING) {
     const n = await nextSharedBulletin();
-    if (n) { j.tbNumber = n; persist(); }
+    if (n) { j.tbNumber = n; addHomeBoat(j); persist(); }
   } else {
     j.tbNumber = String(settings.nextBulletin);
     settings.nextBulletin += 1;
+    addHomeBoat(j);
     persistSettings();
     persist();
   }
@@ -516,7 +547,9 @@ function fillSelect(id, list, keep) {
 
 // ---- Jobs ----
 async function newJob() {
-  const shared = await nextSharedIssue();
+  busyOn('Loading...');
+  let shared = null;
+  try { shared = await nextSharedIssue(); } finally { busyOff(); }
   let issue;
   if (shared) {
     issue = shared;
@@ -566,13 +599,16 @@ async function deleteJob() {
   const id = current.id;
   if (SHARING) {
     if (!navigator.onLine) { alert('You need a connection to delete a job from the shared log. Try again when you are online.'); return; }
+    busyOn('Deleting, please wait...');
     try {
       const r = await sharePost({ action: 'delete', jobId: id, bulletinNumber: current.tbNumber || '', pdfName: 'job-' + (current.issue || id) + '.pdf' });
       if (!r.ok) { throw new Error(r.error || 'failed'); }
     } catch (err) {
+      busyOff();
       alert('The job could not be deleted from the shared log, so it has been kept. Check your connection and try again.');
       return;
     }
+    busyOff();
   }
   jobs = jobs.filter(j => j.id !== id);
   persist();
@@ -783,7 +819,7 @@ function renderBulletins(box, names) {
   back.onclick = () => { tSel = ''; renderVessels(); };
   box.appendChild(back);
   box.insertAdjacentHTML('beforeend', '<h3>' + esc(bulName(j)) + ' | Issue ' + esc(j.issue || '-') + '</h3><p class="small">' + bulDesc(j) + '</p><label>Vessels that need this bulletin</label>');
-  const pool = names.filter(v => v !== j.vessel);
+  const pool = names;
   if (!pool.length) { box.insertAdjacentHTML('beforeend', '<p class="small">Add more vessels in Settings to choose them here.</p>'); return; }
   const assigned = {};
   (j.tbVessels || []).forEach(o => { assigned[o.vessel] = o; });
@@ -1118,6 +1154,10 @@ if ('serviceWorker' in navigator) {
 openDB().then(loadJobs).then(loadSettings).then(showList).then(async () => {
   await sendUnsent();
   await loadShared();
+  // Bulletins made before this version: mark the job's own boat as Done, once
+  let changed = false;
+  jobs.forEach(j => { if (j.tb && j.tbNumber && !j.tbHome && addHomeBoat(j)) { touch(j); j.unsent = true; changed = true; } });
+  if (changed) { persist(); await sendUnsent(); }
   refreshList();
 });
 window.addEventListener('online', async () => { await sendUnsent(); await loadShared(); refreshList(); });
