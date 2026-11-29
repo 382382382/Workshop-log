@@ -30,7 +30,7 @@
   .mic { position:absolute; right:6px; top:6px; width:auto; padding:4px 8px; font-size:11px; }
   button { background:var(--red); color:#fff; border:0; border-radius:6px; padding:12px 16px; font-size:12px; cursor:pointer; margin:4px 4px 4px 0; }
   button.secondary { background:var(--dark); }
-  button.small { padding:6px 10px; font-size:10px; }
+  button.small { padding:6px 10px; font-size:10px; color:#fff; }
   button.listening { background:#e8a800; color:#000; }
   .line { border:1px solid var(--line); border-left:4px solid var(--red); border-radius:6px; padding:10px; margin-bottom:10px; background:#fafafa; }
   .small { font-size:12px; color:#666; }
@@ -76,7 +76,7 @@
   <div class="hdrRight">
     <span id="net">Online</span>
     <span id="sync" class="small" style="color:#fff"></span>
-    <button class="secondary" onclick="showVessels()">Vessels</button>
+    <button class="secondary" onclick="showVessels()">Technical bulletins</button>
     <button class="secondary" onclick="showSettings()">Settings</button>
     <button onclick="newJob()">New job</button>
   </div>
@@ -99,12 +99,12 @@
 <!-- VESSELS -->
 <section id="vesselsView" class="hidden">
   <div class="card">
-    <h2>Vessels</h2>
+    <h2>Technical bulletins</h2>
     <div class="tabs">
+      <button id="vmTb" onclick="setVMode('tb')">Technical bulletins</button>
       <button id="vmAll" onclick="setVMode('all')">All</button>
       <button id="vmVessel" onclick="setVMode('vessel')">By vessel</button>
       <button id="vmJob" onclick="setVMode('job')">By job number</button>
-      <button id="vmTb" onclick="setVMode('tb')">Technical bulletins</button>
     </div>
     <div id="vesselsBody"></div>
   </div>
@@ -284,8 +284,11 @@ async function pdfToBase64(j, name) {
 
 // Send one job (row, full job and PDF) to the shared log. Jobs are sent one at a time.
 let syncChain = Promise.resolve();
+const queuedJobs = new Set();
 function syncJob(j) {
-  syncChain = syncChain.then(() => doSync(j)).catch(() => false);
+  if (queuedJobs.has(j.id)) { return syncChain; }
+  queuedJobs.add(j.id);
+  syncChain = syncChain.then(() => { queuedJobs.delete(j.id); return doSync(j); }).catch(() => false);
   return syncChain;
 }
 
@@ -589,12 +592,13 @@ function bulletinsFor(v) {
   return out.sort((a, b) => (a.o.done ? 1 : 0) - (b.o.done ? 1 : 0));
 }
 
-let vMode = 'all';
+let vMode = 'tb';
 let vSel = '';
 let jSel = '';
 let tSel = '';
 
 function showVessels() {
+  vMode = 'tb'; vSel = ''; jSel = ''; tSel = '';
   hideAll();
   $('vesselsView').classList.remove('hidden');
   renderVessels();
@@ -603,14 +607,16 @@ function showVessels() {
 function setVMode(m) { vMode = m; vSel = ''; renderVessels(); }
 
 function bulName(j) { return 'Bulletin ' + (j.tbNumber || 'pending'); }
-function bulDesc(j) { return tidy(j.conclusion) || tidy(j.problem) || 'No description'; }
+function bulDesc(j) {
+  return 'Problem: ' + esc(tidy(j.problem) || 'not entered') + '<br>Solution: ' + esc(tidy(j.conclusion) || 'not entered');
+}
 
 function bulRow(j, o, who) {
   const row = document.createElement('div');
   row.className = 'fixRow';
   const done = !!o.done;
   const title = who === 'vessel' ? esc(o.vessel) : esc(bulName(j)) + ' (issue ' + esc(j.issue || '-') + ' from ' + esc(j.vessel || 'unknown') + ')';
-  const text = who === 'vessel' ? '' : '<br><span class="small">' + esc(bulDesc(j)) + '</span>';
+  const text = who === 'vessel' ? '' : '<br><span class="small">' + bulDesc(j) + '</span>';
   row.innerHTML = '<div><strong>' + title + '</strong>' +
     '<span class="badge' + (done ? '' : ' req') + '">' + (done ? 'Done ' + esc(o.done) : 'Required') + '</span>' + text + '</div>';
   const b = document.createElement('button');
@@ -634,7 +640,7 @@ function assignVessel(j, v, on) {
 }
 
 function renderVessels() {
-  [['vmAll', 'all'], ['vmVessel', 'vessel'], ['vmJob', 'job'], ['vmTb', 'tb']].forEach(p => { $(p[0]).className = (p[1] === vMode) ? 'on' : ''; });
+  [['vmTb', 'tb'], ['vmAll', 'all'], ['vmVessel', 'vessel'], ['vmJob', 'job']].forEach(p => { $(p[0]).className = (p[1] === vMode) ? 'on' : ''; });
   const box = $('vesselsBody');
   box.innerHTML = '';
   const names = allVesselNames();
@@ -653,7 +659,7 @@ function renderVessels() {
   } else if (vMode === 'vessel') {
     if (vSel) {
       const back = document.createElement('button');
-      back.className = 'secondary small';
+      back.className = 'small';
       back.textContent = 'All vessels';
       back.onclick = () => { vSel = ''; renderVessels(); };
       box.appendChild(back);
@@ -687,7 +693,7 @@ function renderVessels() {
     if (!j) { return; }
     const p = document.createElement('p');
     p.className = 'small';
-    p.textContent = bulDesc(j);
+    p.innerHTML = bulDesc(j);
     box.appendChild(p);
     if (!(j.tbVessels || []).length) { box.insertAdjacentHTML('beforeend', '<p class="small">No vessels assigned yet. Use the Technical bulletins tab.</p>'); }
     (j.tbVessels || []).forEach(o => box.appendChild(bulRow(j, o, 'vessel')));
@@ -706,25 +712,25 @@ function renderBulletins(box, names) {
       const b = document.createElement('button');
       b.className = 'vPick';
       b.innerHTML = '<span><strong>' + esc(bulName(x)) + '</strong> | Issue ' + esc(x.issue || '-') + ' | ' + esc(x.vessel || 'no vessel') +
-        '<br><span class="small">' + esc(bulDesc(x)) + '</span></span><span class="small">' + (todo ? todo + ' to do' : (x.tbVessels || []).length ? 'All done' : 'No vessels') + '</span>';
+        '<br><span class="small">' + bulDesc(x) + '</span></span><span class="small">' + (todo ? todo + ' to do' : (x.tbVessels || []).length ? 'All done' : 'No vessels') + '</span>';
       b.onclick = () => { tSel = String(x.id); renderVessels(); };
       box.appendChild(b);
     });
     return;
   }
   const back = document.createElement('button');
-  back.className = 'secondary small';
+  back.className = 'small';
   back.textContent = 'All bulletins';
   back.onclick = () => { tSel = ''; renderVessels(); };
   box.appendChild(back);
-  box.insertAdjacentHTML('beforeend', '<h3>' + esc(bulName(j)) + ' | Issue ' + esc(j.issue || '-') + '</h3><p class="small">' + esc(bulDesc(j)) + '</p><label>Vessels that need this bulletin</label>');
+  box.insertAdjacentHTML('beforeend', '<h3>' + esc(bulName(j)) + ' | Issue ' + esc(j.issue || '-') + '</h3><p class="small">' + bulDesc(j) + '</p><label>Vessels that need this bulletin</label>');
   const pool = names.filter(v => v !== j.vessel);
   if (!pool.length) { box.insertAdjacentHTML('beforeend', '<p class="small">Add more vessels in Settings to choose them here.</p>'); return; }
   const assigned = {};
   (j.tbVessels || []).forEach(o => { assigned[o.vessel] = o; });
   const allOn = pool.every(v => assigned[v]);
   const allBtn = document.createElement('button');
-  allBtn.className = 'secondary small';
+  allBtn.className = 'small';
   allBtn.textContent = allOn ? 'Clear all' : 'All';
   allBtn.onclick = () => { pool.forEach(v => assignVessel(j, v, !allOn)); persist(); renderVessels(); syncJob(j); };
   box.appendChild(allBtn);
