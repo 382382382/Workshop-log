@@ -307,10 +307,18 @@ function busyOff() {
 // Grey the screen for a moment so a button cannot be pressed twice
 function busyFor(ms) { busyOn(); setTimeout(busyOff, ms || 2000); }
 
+// A button ignores a second press for 2 seconds (Mic buttons excepted)
+document.addEventListener('click', e => {
+  const btn = e.target.closest && e.target.closest('button');
+  if (!btn || btn.classList.contains('mic')) { return; }
+  const now = Date.now();
+  if (btn._last && now - btn._last < 2000) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  btn._last = now;
+}, true);
+
 let syncChain = Promise.resolve();
 const queuedJobs = new Set();
 function syncJob(j) {
-  busyFor(2000);
   if (queuedJobs.has(j.id)) { return syncChain; }
   queuedJobs.add(j.id);
   syncChain = syncChain.then(() => { queuedJobs.delete(j.id); return doSync(j); }).catch(() => false);
