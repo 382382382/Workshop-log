@@ -5,21 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Workshop Log</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@900&display=swap" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
-  <link rel="manifest" href="manifest.json">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
+<link rel="manifest" href="manifest.json">
 <style>
-  :root { --red:#c8102e; --dark:#1b1b1f; --grey:#f2f2f4; --line:#d6d6db; }
+  :root { --red:#c8102e; --dark:#1b1b1f; --grey:#f2f2f4; --line:#d6d6db; --green:#2e7d32; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:Arial, sans-serif; background:var(--grey); color:var(--dark); }
-  header { background:var(--dark); color:#fff; padding:14px 16px; border-bottom:4px solid var(--red); }
+  header { background:var(--dark); color:#fff; padding:14px 16px; border-bottom:4px solid var(--red); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
   h1, h2, button { font-family:'Orbitron', Arial, sans-serif; font-weight:900; text-transform:uppercase; }
   h1 { margin:0; font-size:18px; letter-spacing:1px; }
   h2 { font-size:14px; margin:0 0 10px; color:var(--red); }
+  header button { margin:0; }
+  .hdrRight { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   main { max-width:760px; margin:0 auto; padding:12px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:14px; }
   label { display:block; font-size:13px; margin:10px 0 4px; font-weight:bold; }
-  input, textarea, select { width:100%; padding:10px; font-size:16px; border:1px solid var(--line); border-radius:6px; }
+  input, textarea, select { width:100%; padding:10px; font-size:16px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  input[readonly] { background:var(--grey); color:#555; }
+  input[type=checkbox] { width:auto; margin-right:8px; transform:scale(1.3); }
   textarea { min-height:70px; resize:vertical; }
   .row { display:flex; gap:10px; flex-wrap:wrap; }
   .row > div { flex:1 1 200px; }
@@ -27,10 +31,11 @@
   .mic { position:absolute; right:6px; top:6px; width:auto; padding:4px 8px; font-size:11px; }
   button { background:var(--red); color:#fff; border:0; border-radius:6px; padding:12px 16px; font-size:12px; cursor:pointer; margin:4px 4px 4px 0; }
   button.secondary { background:var(--dark); }
+  button.small { padding:6px 10px; font-size:10px; }
   button.listening { background:#e8a800; color:#000; }
   .line { border:1px solid var(--line); border-left:4px solid var(--red); border-radius:6px; padding:10px; margin-bottom:10px; background:#fafafa; }
   .small { font-size:12px; color:#666; }
-  .job { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
+  .job { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--line); }
   .hidden { display:none; }
   .partRow { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
   .partRow input { flex:1 1 120px; }
@@ -40,39 +45,87 @@
   .photos .ph { position:relative; }
   .photos img { width:90px; height:90px; object-fit:cover; border-radius:6px; border:1px solid var(--line); }
   .photos .x { position:absolute; top:2px; right:2px; width:auto; padding:2px 7px; font-size:11px; margin:0; }
- .rep h3 { font-family:'Orbitron', Arial, sans-serif; font-size:12px; color:var(--red); margin:14px 0 6px; text-transform:uppercase; }
+  .faultRow { margin-bottom:6px; }
+  .rep h3 { font-family:'Orbitron', Arial, sans-serif; font-size:12px; color:var(--red); margin:14px 0 6px; text-transform:uppercase; }
   .rep .concl { background:#fff3f4; border-left:4px solid var(--red); padding:10px; border-radius:6px; font-size:15px; }
   .rep table { width:100%; border-collapse:collapse; font-size:13px; }
   .rep th, .rep td { text-align:left; padding:6px; border-bottom:1px solid var(--line); vertical-align:top; }
   .rep .meta td:first-child { width:38%; font-weight:bold; }
-  .rep .thumbs img { width:110px; height:110px; object-fit:cover; border-radius:6px; margin:0 6px 6px 0; }
-  header { display:flex; justify-content:space-between; align-items:center; gap:10px; }
-  header button { margin:0; }
-#net { font-size:11px; padding:4px 8px; border-radius:10px; background:#2e7d32; color:#fff; font-family:Arial, sans-serif; font-weight:bold; }
- .faultRow { margin-bottom:6px; }
+  .rep figure { margin:0 0 10px; page-break-inside:avoid; break-inside:avoid; height:118mm; display:flex; flex-direction:column; }
+  .rep figure img { width:100%; flex:1; min-height:0; object-fit:contain; background:var(--grey); border-radius:6px; }
+  .rep figcaption { font-size:12px; color:#555; padding-top:4px; }
+  #net { font-size:11px; padding:4px 8px; border-radius:10px; background:var(--green); color:#fff; font-family:Arial, sans-serif; font-weight:bold; }
   #net.off { background:#e8a800; color:#000; }
+  .tabs { display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; }
+  .tabs button { background:#fff; color:var(--dark); border:1px solid var(--line); margin:0; }
+  .tabs button.on { background:var(--red); color:#fff; border-color:var(--red); }
+  .badge { display:inline-block; font-family:Arial, sans-serif; font-size:10px; font-weight:bold; padding:2px 8px; border-radius:10px; margin-left:6px; background:var(--green); color:#fff; vertical-align:middle; }
+  .badge.closed { background:#777; }
+  .badge.req { background:var(--red); }
+  .fixRow { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
+  .vlabel { display:flex; align-items:center; padding:6px 0; font-weight:normal; margin:0; }
+  .listEdit .item { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
+  .listEdit .item span { flex:1; }
 </style>
 </head>
 <body>
-<header><h1>Workshop Log</h1><span id="net">Online</span><button onclick="newJob()">New job</button></header>
+<header>
+  <h1>Workshop Log</h1>
+  <div class="hdrRight">
+    <span id="net">Online</span>
+    <button class="secondary" onclick="showSettings()">Settings</button>
+    <button onclick="newJob()">New job</button>
+  </div>
+</header>
 <main>
 
 <!-- JOB LIST -->
 <section id="listView">
   <div class="card">
-    <h2>Saved jobs</h2>
+    <h2>Jobs</h2>
+    <div class="tabs">
+      <button id="tabOpen" onclick="setTab('open')">Open</button>
+      <button id="tabClosed" onclick="setTab('closed')">Closed</button>
+      <button id="tabAll" onclick="setTab('all')">All</button>
+    </div>
     <div id="jobList"></div>
-    
   </div>
+  <div class="card">
+    <h2>Fixes needed on other vessels</h2>
+    <label>Search or pick a vessel</label>
+    <select id="fixVessel" onchange="showFixes()"></select>
+    <div id="fixList"></div>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section id="settingsView" class="hidden">
+  <div class="card listEdit">
+    <h2>Vessel names</h2>
+    <div id="vesselItems"></div>
+    <div class="row">
+      <div><input id="newVessel" placeholder="Add a vessel name"></div>
+      <div style="flex:0 0 auto"><button onclick="addListItem('vessels','newVessel')">Add</button></div>
+    </div>
+  </div>
+  <div class="card listEdit">
+    <h2>Customer names</h2>
+    <div id="customerItems"></div>
+    <div class="row">
+      <div><input id="newCustomer" placeholder="Add a customer name"></div>
+      <div style="flex:0 0 auto"><button onclick="addListItem('customers','newCustomer')">Add</button></div>
+    </div>
+  </div>
+  <button class="secondary" onclick="showList()">Back to list</button>
 </section>
 
 <!-- JOB EDITOR -->
 <section id="editView" class="hidden">
   <div class="card">
-    <h2>Job details</h2>
+    <h2>Job details <span id="statusBadge"></span></h2>
     <div class="row">
       <div><label>Date</label><input type="date" id="date"></div>
-      <div><label>Vessel</label><input id="vessel"></div>
+      <div><label>Vessel</label><select id="vessel"></select></div>
     </div>
     <div class="row">
       <div><label>Engine number</label><input id="engine"></div>
@@ -80,13 +133,13 @@
     </div>
     <div class="row">
       <div><label>C car number</label><input id="ccar"></div>
-      <div><label>Issue number</label><input id="issue"></div>
+      <div><label>Issue number</label><input id="issue" readonly></div>
     </div>
-       <label>Customer</label><input id="customer">
+    <label>Customer</label><select id="customer"></select>
     <label>Problem definition</label>
     <div class="field"><textarea id="problem" placeholder="What is the reported problem?"></textarea><button class="mic" onclick="dictate('problem', this)">Mic</button></div>
-  <label>Fault codes</label>
-    <div id="faults"></div>  
+    <label>Fault codes</label>
+    <div id="faults"></div>
   </div>
 
   <div class="card">
@@ -103,11 +156,17 @@
     </div>
   </div>
 
-  
-  
+  <div class="card">
+    <label class="vlabel"><input type="checkbox" id="needsOthers" onchange="renderOthers()"> Does this fix need to be applied to other vessels?</label>
+    <div id="others"></div>
+  </div>
+
   <button class="secondary" onclick="showReport()">Report</button>
+  <button class="secondary" id="closeBtn" onclick="toggleClosed()">Close issue</button>
   <button class="secondary" onclick="showList()">Back to list</button>
 </section>
+
+<!-- REPORT -->
 <section id="reportView" class="hidden">
   <div class="card rep" id="reportBody"></div>
   <button onclick="saveReportFiles()">Save Excel and PDF</button>
@@ -115,16 +174,23 @@
   <button class="secondary" onclick="showList()">Back to list</button>
 </section>
 </main>
-
-<script>
+  <script>
 let jobs = [];
 let current = null;
 let db = null;
+let settings = { vessels: [], customers: [], nextIssue: 500 };
+let tab = 'open';
 
+function $(id) { return document.getElementById(id); }
+
+// ---- Storage (IndexedDB) ----
 function openDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('workshopLog', 1);
-    req.onupgradeneeded = () => { req.result.createObjectStore('jobs', { keyPath: 'id' }); };
+    const req = indexedDB.open('workshopLog', 2);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains('jobs')) { req.result.createObjectStore('jobs', { keyPath: 'id' }); }
+      if (!req.result.objectStoreNames.contains('settings')) { req.result.createObjectStore('settings', { keyPath: 'key' }); }
+    };
     req.onsuccess = () => { db = req.result; resolve(); };
     req.onerror = () => reject(req.error);
   });
@@ -138,6 +204,17 @@ function loadJobs() {
   });
 }
 
+function loadSettings() {
+  return new Promise(resolve => {
+    const req = db.transaction('settings').objectStore('settings').get('main');
+    req.onsuccess = () => {
+      if (req.result) { settings = Object.assign(settings, req.result.value); }
+      resolve();
+    };
+    req.onerror = () => resolve();
+  });
+}
+
 function persist() {
   const tx = db.transaction('jobs', 'readwrite');
   const store = tx.objectStore('jobs');
@@ -145,33 +222,123 @@ function persist() {
   jobs.forEach(j => store.put(j));
 }
 
-function $(id) { return document.getElementById(id); }
+function persistSettings() {
+  db.transaction('settings', 'readwrite').objectStore('settings').put({ key: 'main', value: settings });
+}
+
+// ---- Views ----
+function hideAll() {
+  ['listView', 'editView', 'reportView', 'settingsView'].forEach(id => $(id).classList.add('hidden'));
+}
+
+function setTab(t) { tab = t; showList(); }
+
 function showList() {
-  $('editView').classList.add('hidden');
-  $('reportView').classList.add('hidden');
+  hideAll();
   $('listView').classList.remove('hidden');
+  ['open', 'closed', 'all'].forEach(t => {
+    $('tab' + t.charAt(0).toUpperCase() + t.slice(1)).className = (t === tab) ? 'on' : '';
+  });
   const box = $('jobList');
-  if (!jobs.length) { box.innerHTML = '<p class="small">No jobs saved yet.</p>'; return; }
   box.innerHTML = '';
+  let shown = 0;
   for (let i = jobs.length - 1; i >= 0; i--) {
     const j = jobs[i];
+    const closed = j.status === 'closed';
+    if (tab === 'open' && closed) { continue; }
+    if (tab === 'closed' && !closed) { continue; }
+    shown++;
     const d = document.createElement('div');
     d.className = 'job';
-    d.innerHTML = '<div><strong>' + (j.vessel || 'No vessel') + '</strong><br><span class="small">' +
-      (j.date || '') + ' | Issue ' + (j.issue || '-') + ' | ' + (j.mechanic || '') + '</span></div>';
+    d.innerHTML = '<div><strong>' + esc(j.vessel || 'No vessel') + '</strong>' +
+      '<span class="badge' + (closed ? ' closed' : '') + '">' + (closed ? 'Closed' : 'Open') + '</span>' +
+      '<br><span class="small">' + esc(j.date || '') + ' | Issue ' + esc(j.issue || '-') + ' | ' + esc(j.mechanic || '') + '</span></div>';
     const b = document.createElement('button');
     b.textContent = 'Open';
     b.onclick = () => openJob(i);
     d.appendChild(b);
     box.appendChild(d);
   }
+  if (!shown) { box.innerHTML = '<p class="small">No ' + (tab === 'all' ? '' : tab + ' ') + 'jobs.</p>'; }
+  fillVesselPicker();
+  showFixes();
 }
 
+// ---- Settings ----
+function showSettings() {
+  hideAll();
+  $('settingsView').classList.remove('hidden');
+  renderSettings();
+}
+
+function renderSettings() {
+  [['vessels', 'vesselItems'], ['customers', 'customerItems']].forEach(pair => {
+    const box = $(pair[1]);
+    box.innerHTML = '';
+    settings[pair[0]].forEach((name, i) => {
+      const row = document.createElement('div');
+      row.className = 'item';
+      row.innerHTML = '<span>' + esc(name) + '</span>';
+      const b = document.createElement('button');
+      b.className = 'secondary small';
+      b.textContent = 'Remove';
+      b.onclick = () => { settings[pair[0]].splice(i, 1); persistSettings(); renderSettings(); };
+      row.appendChild(b);
+      box.appendChild(row);
+    });
+    if (!settings[pair[0]].length) { box.innerHTML = '<p class="small">None yet.</p>'; }
+  });
+}
+
+function addListItem(listName, inputId) {
+  const v = $(inputId).value.trim();
+  if (!v) { return; }
+  if (!settings[listName].includes(v)) { settings[listName].push(v); settings[listName].sort(); }
+  $(inputId).value = '';
+  persistSettings();
+  renderSettings();
+}
+
+function fillSelect(id, list, keep) {
+  const sel = $(id);
+  const items = list.slice();
+  if (keep && !items.includes(keep)) { items.push(keep); }
+  sel.innerHTML = '<option value="">Choose...</option>' + items.map(n => '<option>' + esc(n) + '</option>').join('');
+  sel.value = keep || '';
+}
+
+// ---- Jobs ----
 function newJob() {
-  current = { id: Date.now(), date: new Date().toISOString().slice(0, 10), lines: [] };
+  current = {
+    id: Date.now(),
+    date: new Date().toISOString().slice(0, 10),
+    issue: String(settings.nextIssue),
+    status: 'open',
+    lines: [],
+    others: []
+  };
+  settings.nextIssue += 1;
+  persistSettings();
   jobs.push(current);
+  persist();
   fillForm();
 }
+
+function openJob(i) { current = jobs[i]; fillForm(); }
+
+function toggleClosed() {
+  readForm();
+  current.status = current.status === 'closed' ? 'open' : 'closed';
+  persist();
+  updateStatus();
+}
+
+function updateStatus() {
+  const closed = current.status === 'closed';
+  $('statusBadge').innerHTML = '<span class="badge' + (closed ? ' closed' : '') + '">' + (closed ? 'Closed' : 'Open') + '</span>';
+  $('closeBtn').textContent = closed ? 'Reopen issue' : 'Close issue';
+}
+
 function addFaultBox(value) {
   const box = $('faults');
   const row = document.createElement('div');
@@ -193,20 +360,105 @@ function renderFaults() {
   (current.faults || []).forEach(addFaultBox);
   addFaultBox();
 }
-function openJob(i) { current = jobs[i]; fillForm(); }
 
-const FIELDS = ['date', 'vessel', 'engine', 'mechanic', 'ccar', 'issue', 'customer', 'problem', 'conclusion'];
+// ---- Fix other vessels ----
+function renderOthers() {
+  const box = $('others');
+  box.innerHTML = '';
+  if (!$('needsOthers').checked) { return; }
+  const chosen = {};
+  (current.others || []).forEach(o => { chosen[o.vessel] = o; });
+  const own = $('vessel').value;
+  const list = settings.vessels.filter(v => v !== own);
+  if (!list.length) { box.innerHTML = '<p class="small">Add more vessels in Settings to choose them here.</p>'; return; }
+  list.forEach(v => {
+    const l = document.createElement('label');
+    l.className = 'vlabel';
+    const c = document.createElement('input');
+    c.type = 'checkbox';
+    c.className = 'otherChk';
+    c.value = v;
+    c.checked = !!chosen[v];
+    l.appendChild(c);
+    l.appendChild(document.createTextNode(v + (chosen[v] && chosen[v].done ? ' (done ' + chosen[v].done + ')' : '')));
+    box.appendChild(l);
+  });
+}
+
+function readOthers() {
+  const old = {};
+  (current.others || []).forEach(o => { old[o.vessel] = o; });
+  current.needsOthers = $('needsOthers').checked;
+  if (!current.needsOthers) { return; }
+  const boxes = [...document.querySelectorAll('.otherChk')];
+  if (!boxes.length && current.others) { return; }
+  current.others = boxes.filter(c => c.checked).map(c => old[c.value] || { vessel: c.value, done: '' });
+}
+
+function fixVessels() {
+  const set = new Set();
+  jobs.forEach(j => (j.others || []).forEach(o => set.add(o.vessel)));
+  return [...set].sort();
+}
+
+function fillVesselPicker() {
+  const sel = $('fixVessel');
+  const keep = sel.value;
+  const all = fixVessels();
+  sel.innerHTML = '<option value="">Choose a vessel...</option>' + all.map(n => '<option>' + esc(n) + '</option>').join('');
+  sel.value = all.includes(keep) ? keep : '';
+}
+
+function showFixes() {
+  const v = $('fixVessel').value;
+  const box = $('fixList');
+  box.innerHTML = '';
+  if (!v) { box.innerHTML = '<p class="small">Choose a vessel to see the fixes it needs.</p>'; return; }
+  let n = 0;
+  for (let i = jobs.length - 1; i >= 0; i--) {
+    const j = jobs[i];
+    (j.others || []).forEach(o => {
+      if (o.vessel !== v) { return; }
+      n++;
+      const row = document.createElement('div');
+      row.className = 'fixRow';
+      const done = !!o.done;
+      row.innerHTML = '<div><strong>Issue ' + esc(j.issue || '-') + '</strong> from ' + esc(j.vessel || 'unknown vessel') +
+        '<span class="badge' + (done ? '' : ' req') + '">' + (done ? 'Done ' + esc(o.done) : 'Required') + '</span><br>' +
+        '<span class="small">' + esc(tidy(j.conclusion) || tidy(j.problem) || 'No description') + '</span></div>';
+      const b = document.createElement('button');
+      b.className = 'secondary small';
+      b.textContent = done ? 'Undo' : 'Mark as done';
+      b.onclick = () => { o.done = done ? '' : new Date().toISOString().slice(0, 10); persist(); showFixes(); };
+      row.appendChild(b);
+      box.appendChild(row);
+    });
+  }
+  if (!n) { box.innerHTML = '<p class="small">No fixes recorded for this vessel.</p>'; }
+}
+
+// ---- Form ----
+const FIELDS = ['date', 'engine', 'mechanic', 'ccar', 'issue', 'problem', 'conclusion'];
 
 function fillForm() {
   FIELDS.forEach(f => { $(f).value = current[f] || ''; });
-    renderLines();
+  fillSelect('vessel', settings.vessels, current.vessel);
+  fillSelect('customer', settings.customers, current.customer);
+  $('needsOthers').checked = !!current.needsOthers;
+  renderLines();
   renderFaults();
-  $('listView').classList.add('hidden');
+  renderOthers();
+  updateStatus();
+  hideAll();
   $('editView').classList.remove('hidden');
+  $('vessel').onchange = renderOthers;
 }
 
 function readForm() {
-    FIELDS.forEach(f => { current[f] = $(f).value; });
+  FIELDS.forEach(f => { current[f] = $(f).value; });
+  current.vessel = $('vessel').value;
+  current.customer = $('customer').value;
+  readOthers();
   current.faults = [...document.querySelectorAll('.faultIn')].map(i => i.value.trim()).filter(Boolean);
   current.lines = [...document.querySelectorAll('.line')].map(el => ({
     action: el.querySelector('.action').value,
@@ -222,7 +474,7 @@ function readForm() {
   }));
 }
 
-function saveJob() {
+function saveAndList() {
   readForm();
   persist();
   showList();
@@ -249,7 +501,6 @@ function addLine(data) {
   mics[0].onclick = function () { dictateEl(el.querySelector('.action'), this); };
   mics[1].onclick = function () { dictateEl(el.querySelector('.result'), this); };
 
-  // Parts list: a new empty row appears once the last row has a part and a part number
   const partsBox = el.querySelector('.parts');
   const addPartRow = p => {
     p = p || {};
@@ -276,7 +527,6 @@ function addLine(data) {
   (data.parts || []).forEach(addPartRow);
   addPartRow();
 
-  // Photos
   el.photoData = (data.photos || []).slice();
   const drawPhotos = () => {
     const box = el.querySelector('.photos');
@@ -313,14 +563,14 @@ function shrink(file) {
     const img = new Image();
     const url = URL.createObjectURL(file);
     img.onload = () => {
-      const max = 1280;
+      const max = 1600;
       const scale = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * scale);
       c.height = Math.round(img.height * scale);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
-      resolve(c.toDataURL('image/jpeg', 0.7));
+      resolve(c.toDataURL('image/jpeg', 0.75));
     };
     img.src = url;
   });
@@ -376,6 +626,8 @@ function dictateEl(target, btn) {
   btn.onclick = () => { wanted = false; if (rec) { rec.stop(); } finish(); };
   begin();
 }
+
+// ---- Concise wording ----
 function tidy(text) {
   if (!text) { return ''; }
   let t = ' ' + text.replace(/\s+/g, ' ') + ' ';
@@ -399,11 +651,12 @@ function showReport() {
   readForm();
   persist();
   const j = current;
-   let h = '<h2>Job report</h2>';
+  let h = '<h2>Job report</h2>';
   h += '<h3>Problem definition</h3><div class="concl">' + esc(tidy(j.problem) || 'No problem entered.') + '</div>';
   if ((j.faults || []).length) { h += '<h3>Fault codes</h3><div class="concl">' + esc(j.faults.join(', ')) + '</div>'; }
   h += '<h3>Conclusion: what fixed it</h3><div class="concl">' + esc(tidy(j.conclusion) || 'No conclusion entered.') + '</div>';
   h += '<h3>Job details</h3><table class="meta">' +
+    '<tr><td>Status</td><td>' + (j.status === 'closed' ? 'Closed' : 'Open') + '</td></tr>' +
     '<tr><td>Date</td><td>' + esc(j.date) + '</td></tr>' +
     '<tr><td>Vessel</td><td>' + esc(j.vessel) + '</td></tr>' +
     '<tr><td>Engine number</td><td>' + esc(j.engine) + '</td></tr>' +
@@ -411,6 +664,10 @@ function showReport() {
     '<tr><td>C car number</td><td>' + esc(j.ccar) + '</td></tr>' +
     '<tr><td>Issue number</td><td>' + esc(j.issue) + '</td></tr>' +
     '<tr><td>Customer</td><td>' + esc(j.customer) + '</td></tr></table>';
+  if ((j.others || []).length) {
+    h += '<h3>Fix needed on other vessels</h3><table><tr><th>Vessel</th><th>Status</th></tr>' +
+      j.others.map(o => '<tr><td>' + esc(o.vessel) + '</td><td>' + (o.done ? 'Done ' + esc(o.done) : 'Required') + '</td></tr>').join('') + '</table>';
+  }
   const lines = j.lines || [];
   if (lines.length) {
     h += '<h3>Work done</h3><table><tr><th>Action</th><th>Result</th></tr>';
@@ -427,22 +684,28 @@ function showReport() {
     });
     h += '</table>';
   }
-  const photos = lines.flatMap(l => l.photos || []);
-  if (photos.length) {
-    h += '<h3>Photos</h3><div class="thumbs">' + photos.map(s => '<img src="' + s + '">').join('') + '</div>';
-  }
+  let shots = '';
+  lines.forEach((l, li) => {
+    (l.photos || []).forEach((s, pi) => {
+      const cap = 'Photo ' + (li + 1) + '.' + (pi + 1) + (l.action ? ': ' + tidy(l.action) : '');
+      shots += '<figure><img src="' + s + '"><figcaption>' + esc(cap) + '</figcaption></figure>';
+    });
+  });
+  if (shots) { h += '<h3 style="page-break-before:always">Photos</h3>' + shots; }
   $('reportBody').innerHTML = h;
-  $('editView').classList.add('hidden');
-  $('listView').classList.add('hidden');
+  hideAll();
   $('reportView').classList.remove('hidden');
 }
 
 function allParts(j) {
   return (j.lines || []).flatMap(l => l.parts || []);
 }
+
+// ---- Export ----
 function jobRow(j) {
   const parts = allParts(j).map(p => p.name + (p.no ? ' (' + p.no + ')' : '') + (p.qty ? ' x' + p.qty : '')).join('; ');
   const work = (j.lines || []).map(l => tidy(l.action) + (l.result ? ' -> ' + tidy(l.result) : '')).join(' | ');
+  const others = (j.others || []).map(o => o.vessel + (o.done ? ' (done ' + o.done + ')' : ' (required)')).join('; ');
   return {
     Date: j.date || '',
     Vessel: j.vessel || '',
@@ -450,12 +713,14 @@ function jobRow(j) {
     Mechanic: j.mechanic || '',
     'C car number': j.ccar || '',
     'Issue number': j.issue || '',
-        Customer: j.customer || '',
-       'Problem definition': tidy(j.problem),
+    Customer: j.customer || '',
+    'Problem definition': tidy(j.problem),
     'Fault codes': (j.faults || []).join('; '),
     Conclusion: tidy(j.conclusion),
     'Parts used': parts,
-    'Work done': work
+    'Work done': work,
+    Status: j.status === 'closed' ? 'Closed' : 'Open',
+    'Other vessels needing the fix': others
   };
 }
 
@@ -471,14 +736,6 @@ function fileStem() {
   return 'job-' + (current.issue || current.id) + '-' + (current.date || '');
 }
 
-function downloadCSV() {
-  const row = jobRow(current);
-  const keys = Object.keys(row);
-  const q = v => '"' + String(v).replace(/"/g, '""') + '"';
-  const csv = keys.map(q).join(',') + '\r\n' + keys.map(k => q(row[k])).join(',');
-  downloadFile(fileStem() + '.csv', new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
-}
-
 function downloadXLSX() {
   if (typeof XLSX === 'undefined') { alert('The Excel library did not load. Check your internet connection and refresh.'); return; }
   const wb = XLSX.utils.book_new();
@@ -492,22 +749,25 @@ function downloadXLSX() {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(lineRows.length ? lineRows : [{ Line: '' }]), 'Work lines');
   XLSX.writeFile(wb, fileStem() + '.xlsx');
 }
+
 async function saveReportFiles() {
   downloadXLSX();
-  const el = $('reportBody');
   const opt = {
     margin: 10,
     filename: fileStem() + '.pdf',
-    image: { type: 'jpeg', quality: 0.8 },
+    image: { type: 'jpeg', quality: 0.85 },
     html2canvas: { scale: 2, useCORS: true },
-    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+    pagebreak: { mode: ['css', 'avoid-all'] }
   };
   try {
-    await html2pdf().set(opt).from(el).save();
+    await html2pdf().set(opt).from($('reportBody')).save();
   } catch (err) {
     alert('The PDF could not be made. Check your internet connection and try again.');
   }
 }
+
+// ---- Online badge and offline worker ----
 function updateNet() {
   const n = $('net');
   n.textContent = navigator.onLine ? 'Online' : 'Offline';
@@ -521,7 +781,8 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => null);
 }
 
-openDB().then(loadJobs).then(showList);
+// ---- Start ----
+openDB().then(loadJobs).then(loadSettings).then(showList);
 </script>
 </body>
 </html>
