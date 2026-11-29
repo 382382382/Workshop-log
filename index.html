@@ -73,6 +73,7 @@
   <h1>Workshop Log</h1>
   <div class="hdrRight">
     <span id="net">Online</span>
+    <span id="sync" class="small" style="color:#fff"></span>
     <button class="secondary" onclick="showSettings()">Settings</button>
     <button onclick="newJob()">New job</button>
   </div>
@@ -163,8 +164,8 @@
 
   <button class="secondary" onclick="reportAndSave()">Report and save</button>
   <button class="secondary" id="closeBtn" onclick="toggleClosed()">Close issue (report and save)</button>
+  <button class="secondary" onclick="saveAndBack()">Save and back to list</button>
   <button class="secondary" onclick="deleteJob()">Delete job</button>
-  <button class="secondary" onclick="showList()">Back to list</button>
 </section>
 
 <!-- REPORT -->
@@ -181,6 +182,10 @@ let current = null;
 let db = null;
 let settings = { vessels: [], customers: [], nextIssue: 500 };
 let tab = 'open';
+// ---- Shared Google log settings: paste your own values between the quotes ----
+const SHARE_URL = 'https://script.google.com/macros/s/AKfycbwj8btb-Lv3tldreH0Fc68boejLU9IgPM8jThZZIhp0uCa26PlQ7laT2dx1l1wN6ITkDw/exec';
+const SHARE_SECRET = 'Caudwell123';
+const SHARING = SHARE_URL.indexOf('http') === 0;
 
 function $(id) { return document.getElementById(id); }
 
@@ -228,6 +233,110 @@ function persistSettings() {
 }
 
 // ---- Views ----
+// ---- Shared Google log ----
+function setSync(text) {
+  const n = $('sync');
+  if (n) { n.textContent = text; }
+}
+
+function refreshList() {
+  if (!$('listView').classList.contains('hidden')) { showList(); }
+}
+
+async function shareGet(params) {
+  const q = new URLSearchParams(Object.assign({ secret: SHARE_SECRET }, params)).toString();
+  const res = await fetch(SHARE_URL + '?' + q);
+  return res.json();
+}
+
+async function sharePost(body) {
+  body.secret = SHARE_SECRET;
+  const res = await fetch(SHARE_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body)
+  });
+  return res.json();
+}
+
+function pdfToBase64(el, name) {
+  const opt = {
+    margin: 10,
+    filename: name,
+    image: { type: 'jpeg', quality: 0.8 },
+    html2canvas: { scale: 1.5, useCORS: true },
+    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+    pagebreak: { mode: ['css', 'avoid-all'] }
+  };
+  return html2pdf().set(opt).from(el).outputPdf('datauristring').then(s => s.split(',')[1]);
+}
+
+// Send one job to the sheet. withPdf is true when the report is on screen.
+async function syncJob(j, withPdf) {
+  if (!SHARING) { return false; }
+  if (!navigator.onLine) { j.unsent = true; persist(); setSync('Offline. Will send later'); return false; }
+  try {
+    setSync('Sending...');
+    const copy = Object.assign({}, j);
+    delete copy.unsent;
+    const body = { job: copy, row: jobRow(j) };
+    if (withPdf) {
+      body.pdfName = 'job-' + (j.issue || j.id) + '.pdf';
+      body.pdf = await pdfToBase64($('reportBody'), body.pdfName);
+    }
+    const r = await sharePost(body);
+    if (!r.ok) { throw new Error(r.error || 'failed'); }
+    j.unsent = false;
+    persist();
+    setSync('Saved to shared log');
+    return true;
+  } catch (err) {
+    j.unsent = true;
+    persist();
+    setSync('Not sent. Will retry');
+    return false;
+  }
+}
+
+// Send any jobs that were saved while offline or that failed
+async function sendUnsent() {
+  if (!SHARING || !navigator.onLine) { return; }
+  for (const j of jobs.slice()) {
+    if (j.unsent) { await syncJob(j, false); }
+  }
+}
+
+// Load the shared jobs and merge them with the ones on this device
+async function loadShared() {
+  if (!SHARING || !navigator.onLine) { return; }
+  try {
+    setSync('Loading shared jobs...');
+    const r = await shareGet({ action: 'list' });
+    if (!r.ok) { throw new Error(r.error || 'failed'); }
+    const mine = {};
+    jobs.forEach(j => { mine[j.id] = j; });
+    (r.jobs || []).forEach(sj => {
+      const local = mine[sj.id];
+      if (!local) { jobs.push(sj); }
+      else if (!local.unsent && local !== current) { Object.assign(local, sj); }
+    });
+    jobs.sort((a, b) => a.id - b.id);
+    persist();
+    setSync('Shared log up to date');
+  } catch (err) {
+    setSync('Could not load shared jobs');
+  }
+}
+
+// Ask the sheet for the next issue number
+async function nextSharedIssue() {
+  if (!SHARING || !navigator.onLine) { return null; }
+  try {
+    const r = await shareGet({ action: 'nextIssue' });
+    return r.ok ? String(r.issue) : null;
+  } catch (err) { return null; }
+}
+
 function hideAll() {
   ['listView', 'editView', 'reportView', 'settingsView'].forEach(id => $(id).classList.add('hidden'));
 }
@@ -309,17 +418,26 @@ function fillSelect(id, list, keep) {
 }
 
 // ---- Jobs ----
-function newJob() {
+async function newJob() {
+  const shared = await nextSharedIssue();
+  let issue;
+  if (shared) {
+    issue = shared;
+    settings.nextIssue = Math.max(settings.nextIssue, Number(shared) + 1);
+    persistSettings();
+  } else {
+    issue = String(settings.nextIssue);
+    settings.nextIssue += 1;
+    persistSettings();
+  }
   current = {
     id: Date.now(),
     date: new Date().toISOString().slice(0, 10),
-    issue: String(settings.nextIssue),
+    issue: issue,
     status: 'open',
     lines: [],
     others: []
   };
-  settings.nextIssue += 1;
-  persistSettings();
   jobs.push(current);
   persist();
   fillForm();
@@ -333,19 +451,41 @@ async function toggleClosed() {
   current.status = closing ? 'closed' : 'open';
   persist();
   updateStatus();
-  if (closing) { await reportAndSave(); }
+  if (closing) { await reportAndSave(); } else { syncJob(current, false); }
 }
 
 async function reportAndSave() {
   showReport();
   await saveReportFiles();
+  await syncJob(current, true);
 }
-function deleteJob() {
-  if (!confirm('Delete this job? This cannot be undone.')) { return; }
-  jobs = jobs.filter(j => j.id !== current.id);
+
+async function saveAndBack() {
+  readForm();
   persist();
   showList();
+  syncJob(current, false);
 }
+
+async function deleteJob() {
+  if (!confirm('Delete this job? This cannot be undone.')) { return; }
+  const id = current.id;
+  if (SHARING) {
+    if (!navigator.onLine) { alert('You need a connection to delete a job from the shared log. Try again when you are online.'); return; }
+    try {
+      const r = await sharePost({ action: 'delete', jobId: id, pdfName: 'job-' + (current.issue || id) + '.pdf' });
+      if (!r.ok) { throw new Error(r.error || 'failed'); }
+    } catch (err) {
+      alert('The job could not be deleted from the shared log, so it has been kept. Check your connection and try again.');
+      return;
+    }
+  }
+  jobs = jobs.filter(j => j.id !== id);
+  persist();
+  current = null;
+  showList();
+}
+
 function updateStatus() {
   const closed = current.status === 'closed';
   $('statusBadge').innerHTML = '<span class="badge' + (closed ? ' closed' : '') + '">' + (closed ? 'Closed' : 'Open') + '</span>';
@@ -442,7 +582,7 @@ function showFixes() {
       const b = document.createElement('button');
       b.className = 'secondary small';
       b.textContent = done ? 'Undo' : 'Mark as done';
-      b.onclick = () => { o.done = done ? '' : new Date().toISOString().slice(0, 10); persist(); showFixes(); };
+      b.onclick = () => { o.done = done ? '' : new Date().toISOString().slice(0, 10); persist(); showFixes(); syncJob(j, false); };
       row.appendChild(b);
       box.appendChild(row);
     });
@@ -795,7 +935,12 @@ if ('serviceWorker' in navigator) {
 }
 
 // ---- Start ----
-openDB().then(loadJobs).then(loadSettings).then(showList);
+openDB().then(loadJobs).then(loadSettings).then(showList).then(async () => {
+  await sendUnsent();
+  await loadShared();
+  refreshList();
+});
+window.addEventListener('online', async () => { await sendUnsent(); await loadShared(); refreshList(); });
 </script>
 </body>
 </html>
