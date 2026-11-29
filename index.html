@@ -193,7 +193,7 @@
 let jobs = [];
 let current = null;
 let db = null;
-let settings = { vessels: [], customers: [], nextIssue: 500, nextBulletin: 10 };
+let settings = { vessels: [], customers: [], nextIssue: 500, nextBulletin: 10, listsUpdated: 0, listsDirty: false };
 let tab = 'open';
 // ---- Shared Google log settings: paste your own values between the quotes ----
 const SHARE_URL = 'https://script.google.com/macros/s/AKfycbwj8btb-Lv3tldreH0Fc68boejLU9IgPM8jThZZIhp0uCa26PlQ7laT2dx1l1wN6ITkDw/exec';
@@ -361,8 +361,44 @@ async function doSync(j) {
 }
 
 // Send any jobs that were saved while offline or that failed
+// Vessel and customer lists are shared through the Google log, so every device has the same ones
+function listsChanged() {
+  settings.listsUpdated = Date.now();
+  settings.listsDirty = true;
+  persistSettings();
+  syncSettings();
+}
+
+async function syncSettings() {
+  if (!SHARING || !navigator.onLine || !settings.listsDirty) { return; }
+  try {
+    const stamp = settings.listsUpdated;
+    const r = await sharePost({ action: 'saveSettings', settings: { vessels: settings.vessels, customers: settings.customers, updated: stamp } });
+    if (!r.ok) { throw new Error(r.error || 'failed'); }
+    if (settings.listsUpdated === stamp) { settings.listsDirty = false; persistSettings(); }
+  } catch (err) { /* stays marked as unsent, tried again later */ }
+}
+
+async function loadSharedLists() {
+  try {
+    if (settings.listsDirty) { await syncSettings(); return; }
+    const r = await shareGet({ action: 'settings' });
+    if (!r.ok) { return; }
+    if (r.settings) {
+      settings.vessels = r.settings.vessels || [];
+      settings.customers = r.settings.customers || [];
+      settings.listsUpdated = r.settings.updated || 0;
+      persistSettings();
+    } else if (settings.vessels.length || settings.customers.length) {
+      settings.listsDirty = true;
+      await syncSettings();
+    }
+  } catch (err) { /* lists stay as they are on this device */ }
+}
+
 async function sendUnsent() {
   if (!SHARING || !navigator.onLine) { return; }
+  await syncSettings();
   for (const j of jobs.slice()) {
     if (j.unsent) { await syncJob(j); }
   }
@@ -373,6 +409,7 @@ async function loadShared() {
   if (!SHARING || !navigator.onLine) { return; }
   try {
     setSync('Loading shared jobs...');
+    await loadSharedLists();
     const r = await shareGet({ action: 'list' });
     if (!r.ok) { throw new Error(r.error || 'failed'); }
     const mine = {};
@@ -452,7 +489,7 @@ function renderSettings() {
       const b = document.createElement('button');
       b.className = 'secondary small';
       b.textContent = 'Remove';
-      b.onclick = () => { settings[pair[0]].splice(i, 1); persistSettings(); renderSettings(); };
+      b.onclick = () => { settings[pair[0]].splice(i, 1); listsChanged(); renderSettings(); };
       row.appendChild(b);
       box.appendChild(row);
     });
@@ -465,7 +502,7 @@ function addListItem(listName, inputId) {
   if (!v) { return; }
   if (!settings[listName].includes(v)) { settings[listName].push(v); settings[listName].sort(); }
   $(inputId).value = '';
-  persistSettings();
+  listsChanged();
   renderSettings();
 }
 
