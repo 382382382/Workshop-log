@@ -161,8 +161,8 @@
     <div id="others"></div>
   </div>
 
-  <button class="secondary" onclick="showReport()">Report</button>
-  <button class="secondary" id="closeBtn" onclick="toggleClosed()">Close issue</button>
+  <button class="secondary" onclick="reportAndSave()">Report and save</button>
+  <button class="secondary" id="closeBtn" onclick="toggleClosed()">Close issue (report and save)</button>
   <button class="secondary" onclick="showList()">Back to list</button>
 </section>
 
@@ -174,7 +174,7 @@
   <button class="secondary" onclick="showList()">Back to list</button>
 </section>
 </main>
-  <script>
+<script>
 let jobs = [];
 let current = null;
 let db = null;
@@ -326,17 +326,24 @@ function newJob() {
 
 function openJob(i) { current = jobs[i]; fillForm(); }
 
-function toggleClosed() {
+async function toggleClosed() {
   readForm();
-  current.status = current.status === 'closed' ? 'open' : 'closed';
+  const closing = current.status !== 'closed';
+  current.status = closing ? 'closed' : 'open';
   persist();
   updateStatus();
+  if (closing) { await reportAndSave(); }
+}
+
+async function reportAndSave() {
+  showReport();
+  await saveReportFiles();
 }
 
 function updateStatus() {
   const closed = current.status === 'closed';
   $('statusBadge').innerHTML = '<span class="badge' + (closed ? ' closed' : '') + '">' + (closed ? 'Closed' : 'Open') + '</span>';
-  $('closeBtn').textContent = closed ? 'Reopen issue' : 'Close issue';
+  $('closeBtn').textContent = closed ? 'Reopen issue' : 'Close issue (report and save)';
 }
 
 function addFaultBox(value) {
@@ -643,7 +650,7 @@ function tidy(text) {
 }
 
 function esc(s) {
-  return String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  return String(s || '').replace(/[&<>"]/g, c => ({ '&': '&', '<': '<', '>': '>', '"': '"' }[c]));
 }
 
 // ---- Report ----
