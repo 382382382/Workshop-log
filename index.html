@@ -16,6 +16,9 @@
   h1 { margin:0; font-size:18px; letter-spacing:1px; }
   h2 { font-size:14px; margin:0 0 10px; color:var(--red); }
   header button { margin:0; }
+  @keyframes flash { 0%,100% { background:var(--dark); border-bottom-color:var(--red); } 50% { background:#7a1620; border-bottom-color:#ffd400; } }
+  header.working { animation:flash 1s infinite; }
+  header.working #sync { font-weight:bold; color:#ffd400 !important; }
   .hdrRight { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   main { max-width:760px; margin:0 auto; padding:12px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:14px; }
@@ -253,7 +256,10 @@ function persistSettings() {
 // ---- Shared Google log ----
 function setSync(text) {
   const n = $('sync');
-  if (n) { n.textContent = text; }
+  const working = /^(Sending|Loading)/.test(text);
+  if (n) { n.textContent = working ? 'Updating, wait before you trust the list' : text; }
+  const h = document.querySelector('header');
+  if (h) { h.classList.toggle('working', working); }
 }
 
 function refreshList() {
