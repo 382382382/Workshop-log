@@ -65,6 +65,8 @@
   .vBlock { border:1px solid var(--line); border-left:4px solid var(--red); border-radius:6px; padding:10px; margin-bottom:10px; background:#fafafa; }
   .vBlock h3 { font-family:'Orbitron', Arial, sans-serif; font-size:12px; margin:0 0 6px; text-transform:uppercase; }
   .vPick { display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; text-align:left; background:#fff; color:var(--dark); border:1px solid var(--line); margin:0 0 6px; }
+  .homeBtns { display:flex; gap:10px; margin-bottom:14px; }
+  .homeBtns button { flex:1; margin:0; padding:20px 8px; font-size:13px; }
   .vlabel { display:flex; align-items:center; padding:6px 0; font-weight:normal; margin:0; }
   .listEdit .item { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
   .listEdit .item span { flex:1; }
@@ -83,8 +85,13 @@
 </header>
 <main>
 
-<!-- JOB LIST -->
+<!-- JOB LIST (HOME) -->
 <section id="listView">
+  <div class="homeBtns">
+    <button onclick="newJob()">New job</button>
+    <button onclick="showVessels()">Technical bulletins</button>
+    <button onclick="showSettings()">Settings</button>
+  </div>
   <div class="card">
     <h2>Jobs</h2>
     <div class="tabs">
@@ -108,7 +115,7 @@
     </div>
     <div id="vesselsBody"></div>
   </div>
-  <button class="secondary" onclick="showList()">Back to list</button>
+  <button class="secondary" onclick="showList()">Home</button>
 </section>
 
 <!-- SETTINGS -->
@@ -129,7 +136,7 @@
       <div style="flex:0 0 auto"><button onclick="addListItem('customers','newCustomer')">Add</button></div>
     </div>
   </div>
-  <button class="secondary" onclick="showList()">Back to list</button>
+  <button class="secondary" onclick="showList()">Home</button>
 </section>
 
 <!-- JOB EDITOR -->
@@ -177,7 +184,7 @@
     <div id="tbInfo" class="small"></div>
   </div>
 
-  <button class="secondary" onclick="saveAndBack()">Save and back to list</button>
+  <button class="secondary" onclick="saveAndBack()">Save and go home</button>
   <button class="secondary" onclick="deleteJob()">Delete job</button>
 </section>
 
