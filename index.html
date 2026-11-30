@@ -101,6 +101,10 @@
     <button onclick="showVessels()">Technical bulletins</button>
     <button onclick="showSettings()">Settings</button>
   </div>
+  <div class="homeBtns">
+    <button class="secondary" onclick="openLink(SHEET_LINK)">Open Google Sheet</button>
+    <button class="secondary" onclick="openLink(FOLDER_LINK)">Open Drive folder</button>
+  </div>
   <div class="card">
     <h2>Jobs</h2>
     <div class="tabs">
@@ -208,6 +212,13 @@ let tab = 'open';
 const SHARE_URL = 'https://script.google.com/macros/s/AKfycbwj8btb-Lv3tldreH0Fc68boejLU9IgPM8jThZZIhp0uCa26PlQ7laT2dx1l1wN6ITkDw/exec';
 const SHARE_SECRET = 'Caudwell123';
 const SHARING = SHARE_URL.indexOf('http') === 0;
+// ---- Links to your Google Sheet and Drive folder: paste your own addresses between the quotes ----
+const SHEET_LINK = 'https://docs.google.com/spreadsheets/d/1Nkiq-jLh4pJR6b1lF7aBAliYNqHuwFZAdRustaJ_t_E/edit?pli=1&gid=0#gid=0';
+const FOLDER_LINK = 'https://drive.google.com/drive/folders/14MRrzj6dyug_z480QfRf3imUtFE4KniJ';
+function openLink(url) {
+  if (url.indexOf('http') !== 0) { alert('The address has not been pasted into the app file yet.'); return; }
+  window.open(url, '_blank');
+}
 
 function $(id) { return document.getElementById(id); }
 
