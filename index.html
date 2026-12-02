@@ -278,10 +278,10 @@
     </div>
     <label>Engine numbers</label>
     <div class="row engines">
-      <div><input id="engine1" placeholder="Engine 1"></div>
-      <div><input id="engine2" placeholder="Engine 2"></div>
-      <div><input id="engine3" placeholder="Engine 3"></div>
-      <div><input id="engine4" placeholder="Engine 4"></div>
+      <div><input id="engine1" placeholder="Engine 1"><input id="hours1" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Hours" style="margin-top:6px"></div>
+      <div><input id="engine2" placeholder="Engine 2"><input id="hours2" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Hours" style="margin-top:6px"></div>
+      <div><input id="engine3" placeholder="Engine 3"><input id="hours3" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Hours" style="margin-top:6px"></div>
+      <div><input id="engine4" placeholder="Engine 4"><input id="hours4" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Hours" style="margin-top:6px"></div>
     </div>
     <datalist id="engineList"></datalist>
     <div class="row">
@@ -344,7 +344,6 @@ let settings = {
 };
 let tab = 'open';
 let filt = { vessel: '', customer: '', tech: '', engine: '' };
-
 // ---- Shared Google log settings: paste your own values between the quotes ----
 const SHARE_URL = 'https://script.google.com/macros/s/AKfycbwj8btb-Lv3tldreH0Fc68boejLU9IgPM8jThZZIhp0uCa26PlQ7laT2dx1l1wN6ITkDw/exec';
 const SHARE_SECRET = 'Caudwell123';
@@ -355,7 +354,6 @@ const FOLDER_LINK = 'https://drive.google.com/drive/folders/14MRrzj6dyug_z480QfR
 function openLink(url) {
   if (url.indexOf('http') !== 0) { alert('The address has not been pasted into the app file yet.'); return; }
   window.open(url, '_blank');
-
 }
 
 function $(id) { return document.getElementById(id); }
@@ -431,6 +429,13 @@ async function sharePost(body) {
     body: JSON.stringify(body)
   });
   return res.json();
+}
+
+// PDF file name: customer, then boat, then job number. Characters a file name cannot hold are removed.
+function pdfNameFor(j) {
+  const clean = s => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const parts = [clean(j.customer), clean(j.vessel), clean(j.issue || j.id)].filter(Boolean);
+  return parts.join(' - ') + '.pdf';
 }
 
 async function pdfToBase64(j, name) {
@@ -531,8 +536,9 @@ async function doSync(j) {
     setSync('Sending...');
     const copy = Object.assign({}, j);
     delete copy.unsent;
-    const name = 'job-' + (j.issue || j.id) + '.pdf';
-    const body = { job: copy, row: jobRow(j), pdfName: name, pdf: await pdfToBase64(j, name) };
+    const name = pdfNameFor(j);
+    const prevName = j.pdfName || ('job-' + (j.issue || j.id) + '.pdf');
+    const body = { job: copy, row: jobRow(j), pdfName: name, oldPdfName: prevName !== name ? prevName : '', pdf: await pdfToBase64(j, name) };
     if (j.tbNumber) {
       body.bulletin = {
         number: j.tbNumber, issue: j.issue || '', vessel: j.vessel || '', date: j.date || '',
@@ -545,6 +551,7 @@ async function doSync(j) {
     const r = await sharePost(body);
     if (!r.ok) { throw new Error(r.error || 'failed'); }
     j.unsent = false;
+    j.pdfName = name;
     persist();
     setSync('Saved to shared log');
     return true;
@@ -986,7 +993,7 @@ async function deleteJob() {
     if (!navigator.onLine) { alert('You need a connection to delete a job from the shared log. Try again when you are online.'); return; }
     busyOn('Deleting, please wait...');
     try {
-      const r = await sharePost({ action: 'delete', jobId: id, bulletinNumber: current.tbNumber || '', pdfName: 'job-' + (current.issue || id) + '.pdf' });
+      const r = await sharePost({ action: 'delete', jobId: id, bulletinNumber: current.tbNumber || '', pdfName: current.pdfName || ('job-' + (current.issue || id) + '.pdf') });
       if (!r.ok) { throw new Error(r.error || 'failed'); }
     } catch (err) {
       busyOff();
@@ -1256,8 +1263,18 @@ function jobEngines(j) {
   return j.engine ? [j.engine] : [];
 }
 
-function fillEngineBoxes(list) {
-  for (let i = 1; i <= 4; i++) { $('engine' + i).value = list[i - 1] || ''; }
+function fillEngineBoxes(list, hours) {
+  hours = hours || [];
+  for (let i = 1; i <= 4; i++) {
+    $('engine' + i).value = list[i - 1] || '';
+    $('hours' + i).value = (list[i - 1] && hours[i - 1] !== undefined) ? hours[i - 1] : '';
+  }
+}
+
+// Engine numbers with their hours, e.g. "A123 (120 h), B456"
+function engineText(j) {
+  const hrs = j.engineHours || [];
+  return jobEngines(j).map((n, i) => n + (hrs[i] ? ' (' + hrs[i] + ' h)' : '')).join(', ');
 }
 
 // If the vessel has engine numbers assigned, the boxes are plain boxes.
@@ -1282,7 +1299,7 @@ function fillForm() {
   fillSelect('vessel', settings.vessels, current.vessel);
   fillSelect('customer', settings.customers, current.customer);
   fillSelect('caudwellTech', settings.technicians, current.caudwellTech);
-  fillEngineBoxes(jobEngines(current));
+  fillEngineBoxes(jobEngines(current), current.engineHours || []);
   applyEngineMode();
   $('tb').checked = !!current.tb;
   $('status').value = current.status === 'closed' ? 'closed' : 'open';
@@ -1300,7 +1317,13 @@ function readForm() {
   current.vessel = $('vessel').value;
   current.customer = $('customer').value;
   current.caudwellTech = $('caudwellTech').value;
-  current.engines = [1, 2, 3, 4].map(i => $('engine' + i).value.trim()).filter(Boolean);
+  // Hours belong to an engine number, so a box with hours but no engine number is left out
+  current.engines = [];
+  current.engineHours = [];
+  [1, 2, 3, 4].forEach(i => {
+    const n = $('engine' + i).value.trim();
+    if (n) { current.engines.push(n); current.engineHours.push($('hours' + i).value.trim()); }
+  });
   current.engine = current.engines[0] || '';
   current.tb = $('tb').checked;
   current.faults = [...document.querySelectorAll('.faultIn')].map(i => i.value.trim()).filter(Boolean).slice(0, MAX_FAULTS);
@@ -1496,7 +1519,7 @@ function buildReportHTML(j) {
     '<tr><td>Date</td><td>' + esc(j.date) + '</td></tr>' +
     (j.closedDate ? '<tr><td>Closed date</td><td>' + esc(j.closedDate) + '</td></tr>' : '') +
     '<tr><td>Vessel</td><td>' + esc(j.vessel) + '</td></tr>' +
-    '<tr><td>Engine numbers</td><td>' + esc(jobEngines(j).join(', ')) + '</td></tr>' +
+    '<tr><td>Engine numbers (hours)</td><td>' + esc(engineText(j)) + '</td></tr>' +
     '<tr><td>Customer technician</td><td>' + esc(j.mechanic) + '</td></tr>' +
     '<tr><td>Caudwell technician</td><td>' + esc(j.caudwellTech) + '</td></tr>' +
     '<tr><td>C car number</td><td>' + esc(j.ccar) + '</td></tr>' +
@@ -1558,7 +1581,11 @@ function jobRow(j) {
     Vessel: j.vessel || ''
   };
   const ens = jobEngines(j);
-  for (let i = 1; i <= 4; i++) { row['Engine number ' + i] = ens[i - 1] || ''; }
+  const hrs = j.engineHours || [];
+  for (let i = 1; i <= 4; i++) {
+    row['Engine number ' + i] = ens[i - 1] || '';
+    row['Engine hours ' + i] = (ens[i - 1] && hrs[i - 1] !== undefined) ? hrs[i - 1] : '';
+  }
   Object.assign(row, {
     'Customer technician': j.mechanic || '',
     'Caudwell technician': j.caudwellTech || '',
