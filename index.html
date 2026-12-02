@@ -81,6 +81,8 @@
   .vlabel { display:flex; align-items:center; padding:6px 0; font-weight:normal; margin:0; }
   .listEdit .item { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
   .listEdit .item span { flex:1; }
+  .engines > div { flex:1 1 120px; }
+  .engSet { margin-bottom:10px; }
   .stats { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:6px; }
   .stat { flex:1 1 150px; border:1px solid var(--line); border-left:4px solid var(--red); border-radius:6px; padding:10px; background:#fafafa; }
   .stat .num { font-family:'Orbitron', Arial, sans-serif; font-weight:900; font-size:26px; }
@@ -195,6 +197,20 @@
     </div>
   </div>
   <div class="card listEdit">
+    <h2>Engine numbers for each vessel</h2>
+    <p class="small">Up to four per vessel. They fill in on a job when you pick that vessel.</p>
+    <div id="vesselEngineItems"></div>
+  </div>
+  <div class="card listEdit">
+    <h2>Engine number list</h2>
+    <p class="small">Used as a dropdown on a job when its vessel has no engine numbers assigned.</p>
+    <div id="engineItems"></div>
+    <div class="row">
+      <div><input id="newEngine" placeholder="Add an engine number"></div>
+      <div style="flex:0 0 auto"><button onclick="addListItem('engines','newEngine')">Add</button></div>
+    </div>
+  </div>
+  <div class="card listEdit">
     <h2>Caudwell technician names</h2>
     <div id="techItems"></div>
     <div class="row">
@@ -258,10 +274,17 @@
     <h2>Job details <span id="statusBadge"></span></h2>
     <div class="row">
       <div><label>Date</label><input type="date" id="date"></div>
-      <div><label>Vessel</label><select id="vessel"></select></div>
+      <div><label>Vessel</label><select id="vessel" onchange="vesselChanged()"></select></div>
     </div>
+    <label>Engine numbers</label>
+    <div class="row engines">
+      <div><input id="engine1" placeholder="Engine 1"></div>
+      <div><input id="engine2" placeholder="Engine 2"></div>
+      <div><input id="engine3" placeholder="Engine 3"></div>
+      <div><input id="engine4" placeholder="Engine 4"></div>
+    </div>
+    <datalist id="engineList"></datalist>
     <div class="row">
-      <div><label>Engine number</label><input id="engine"></div>
       <div><label>C car number</label><input id="ccar"></div>
     </div>
     <div class="row">
@@ -315,10 +338,13 @@ let settings = {
   types: ['Quality', 'Manufacturing', 'Engineering', 'Product Support'],
   systems: ['Electrical', 'SW', 'Coolant', 'Raw Water', 'Coolers', 'Fuel', 'Drive train'],
   failures: ['Broken', 'Leak', 'Workmanship'],
+  engines: [],
+  vesselEngines: {},
   nextIssue: 500, nextBulletin: 10, listsUpdated: 0, listsDirty: false
 };
 let tab = 'open';
 let filt = { vessel: '', customer: '', tech: '', engine: '' };
+
 // ---- Shared Google log settings: paste your own values between the quotes ----
 const SHARE_URL = 'https://script.google.com/macros/s/AKfycbwj8btb-Lv3tldreH0Fc68boejLU9IgPM8jThZZIhp0uCa26PlQ7laT2dx1l1wN6ITkDw/exec';
 const SHARE_SECRET = 'Caudwell123';
@@ -329,6 +355,7 @@ const FOLDER_LINK = 'https://drive.google.com/drive/folders/14MRrzj6dyug_z480QfR
 function openLink(url) {
   if (url.indexOf('http') !== 0) { alert('The address has not been pasted into the app file yet.'); return; }
   window.open(url, '_blank');
+
 }
 
 function $(id) { return document.getElementById(id); }
@@ -531,7 +558,7 @@ async function doSync(j) {
 
 // Send any jobs that were saved while offline or that failed
 // The lists are shared through the Google log, so every device has the same ones
-const LIST_KEYS = ['vessels', 'customers', 'technicians', 'areas', 'types', 'systems', 'failures'];
+const LIST_KEYS = ['vessels', 'customers', 'technicians', 'areas', 'types', 'systems', 'failures', 'engines'];
 
 function listsChanged() {
   settings.listsUpdated = Date.now();
@@ -546,6 +573,7 @@ async function syncSettings() {
     const stamp = settings.listsUpdated;
     const payload = { updated: stamp };
     LIST_KEYS.forEach(k => { payload[k] = settings[k]; });
+    payload.vesselEngines = settings.vesselEngines;
     const r = await sharePost({ action: 'saveSettings', settings: payload });
     if (!r.ok) { throw new Error(r.error || 'failed'); }
     if (settings.listsUpdated === stamp) { settings.listsDirty = false; persistSettings(); }
@@ -564,6 +592,8 @@ async function loadSharedLists() {
         else if (k === 'vessels' || k === 'customers') { settings[k] = []; }
         else { missing = true; }
       });
+      if (r.settings.vesselEngines && typeof r.settings.vesselEngines === 'object') { settings.vesselEngines = r.settings.vesselEngines; }
+      else { missing = true; }
       settings.listsUpdated = r.settings.updated || 0;
       persistSettings();
       if (missing) { settings.listsDirty = true; await syncSettings(); }
@@ -638,7 +668,7 @@ function fillFilters() {
   fillFilter('fVessel', uniqSorted(settings.vessels.concat(jobs.map(j => j.vessel))), 'All vessels', filt.vessel);
   fillFilter('fCustomer', uniqSorted(settings.customers.concat(jobs.map(j => j.customer))), 'All customers', filt.customer);
   fillFilter('fTech', uniqSorted(settings.technicians.concat(jobs.map(j => j.caudwellTech))), 'All technicians', filt.tech);
-  fillFilter('fEngine', uniqSorted(jobs.map(j => j.engine)), 'All engine numbers', filt.engine);
+  fillFilter('fEngine', uniqSorted(settings.engines.concat(jobs.flatMap(jobEngines))), 'All engine numbers', filt.engine);
 }
 
 function filterChanged() {
@@ -667,14 +697,14 @@ function showList() {
     if (filt.vessel && j.vessel !== filt.vessel) { continue; }
     if (filt.customer && j.customer !== filt.customer) { continue; }
     if (filt.tech && j.caudwellTech !== filt.tech) { continue; }
-    if (filt.engine && j.engine !== filt.engine) { continue; }
+    if (filt.engine && !jobEngines(j).includes(filt.engine)) { continue; }
     shown++;
     const d = document.createElement('div');
     d.className = 'job';
     d.innerHTML = '<div><strong>' + esc(j.vessel || 'No vessel') + '</strong>' +
       '<span class="badge' + (closed ? ' closed' : '') + '">' + (closed ? 'Closed' : 'Open') + '</span>' +
       '<br><span class="small">' + esc(j.date || '') + ' | Issue ' + esc(j.issue || '-') + ' | ' + esc(j.caudwellTech || '') +
-      (j.engine ? ' | Engine ' + esc(j.engine) : '') + '</span></div>';
+      (jobEngines(j).length ? ' | Engine ' + esc(jobEngines(j).join(', ')) : '') + '</span></div>';
     const b = document.createElement('button');
     b.textContent = 'Open';
     b.onclick = () => openJob(i);
@@ -782,7 +812,7 @@ function showSettings() {
 
 function renderSettings() {
   [['vessels', 'vesselItems'], ['customers', 'customerItems'], ['technicians', 'techItems'],
-   ['areas', 'areaItems'], ['types', 'typeItems'], ['systems', 'systemItems'], ['failures', 'failureItems']].forEach(pair => {
+   ['areas', 'areaItems'], ['types', 'typeItems'], ['systems', 'systemItems'], ['failures', 'failureItems'], ['engines', 'engineItems']].forEach(pair => {
     const box = $(pair[1]);
     box.innerHTML = '';
     settings[pair[0]].forEach((name, i) => {
@@ -797,6 +827,41 @@ function renderSettings() {
       box.appendChild(row);
     });
     if (!settings[pair[0]].length) { box.innerHTML = '<p class="small">None yet.</p>'; }
+  });
+  renderVesselEngines();
+}
+
+// Up to four engine numbers per vessel. A new box appears as each one is filled in.
+function renderVesselEngines() {
+  const box = $('vesselEngineItems');
+  box.innerHTML = '';
+  if (!settings.vessels.length) { box.innerHTML = '<p class="small">Add vessel names first.</p>'; return; }
+  settings.vessels.forEach(v => {
+    const row = document.createElement('div');
+    row.className = 'engSet';
+    row.innerHTML = '<label>' + esc(v) + '</label><div class="row engines"></div>';
+    const grid = row.querySelector('.engines');
+    const save = () => {
+      const arr = [...grid.querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean).slice(0, 4);
+      if (arr.length) { settings.vesselEngines[v] = arr; } else { delete settings.vesselEngines[v]; }
+      listsChanged();
+    };
+    const addBox = val => {
+      const w = document.createElement('div');
+      const inp = document.createElement('input');
+      inp.placeholder = 'Engine number';
+      inp.value = val || '';
+      inp.oninput = () => {
+        const all = grid.querySelectorAll('input');
+        if (all[all.length - 1] === inp && inp.value.trim() && all.length < 4) { addBox(''); }
+      };
+      inp.onchange = save;
+      w.appendChild(inp);
+      grid.appendChild(w);
+    };
+    (settings.vesselEngines[v] || []).forEach(addBox);
+    if (grid.querySelectorAll('input').length < 4) { addBox(''); }
+    box.appendChild(row);
   });
 }
 
@@ -1183,13 +1248,42 @@ function renderBulletins(box, names) {
 
 // ---- Form ----
 // 'mechanic' is the Customer technician field. It keeps its old name so older jobs keep their data.
-const FIELDS = ['date', 'engine', 'mechanic', 'ccar', 'issue', 'problem', 'conclusion'];
+const FIELDS = ['date', 'mechanic', 'ccar', 'issue', 'problem', 'conclusion'];
+
+// Engine numbers: up to four per job. Older jobs only have one 'engine', which becomes the first box.
+function jobEngines(j) {
+  if (Array.isArray(j.engines)) { return j.engines.filter(Boolean).slice(0, 4); }
+  return j.engine ? [j.engine] : [];
+}
+
+function fillEngineBoxes(list) {
+  for (let i = 1; i <= 4; i++) { $('engine' + i).value = list[i - 1] || ''; }
+}
+
+// If the vessel has engine numbers assigned, the boxes are plain boxes.
+// If not, each box offers the general engine list as a dropdown (and can still be typed in).
+function applyEngineMode() {
+  const assigned = (settings.vesselEngines[$('vessel').value] || []).length > 0;
+  $('engineList').innerHTML = settings.engines.map(n => '<option value="' + esc(n) + '"></option>').join('');
+  for (let i = 1; i <= 4; i++) {
+    const el = $('engine' + i);
+    if (assigned) { el.removeAttribute('list'); } else { el.setAttribute('list', 'engineList'); }
+  }
+}
+
+function vesselChanged() {
+  const list = settings.vesselEngines[$('vessel').value] || [];
+  if (list.length) { fillEngineBoxes(list); }
+  applyEngineMode();
+}
 
 function fillForm() {
   FIELDS.forEach(f => { $(f).value = current[f] || ''; });
   fillSelect('vessel', settings.vessels, current.vessel);
   fillSelect('customer', settings.customers, current.customer);
   fillSelect('caudwellTech', settings.technicians, current.caudwellTech);
+  fillEngineBoxes(jobEngines(current));
+  applyEngineMode();
   $('tb').checked = !!current.tb;
   $('status').value = current.status === 'closed' ? 'closed' : 'open';
   renderLines();
@@ -1206,6 +1300,8 @@ function readForm() {
   current.vessel = $('vessel').value;
   current.customer = $('customer').value;
   current.caudwellTech = $('caudwellTech').value;
+  current.engines = [1, 2, 3, 4].map(i => $('engine' + i).value.trim()).filter(Boolean);
+  current.engine = current.engines[0] || '';
   current.tb = $('tb').checked;
   current.faults = [...document.querySelectorAll('.faultIn')].map(i => i.value.trim()).filter(Boolean).slice(0, MAX_FAULTS);
   current.lines = [...document.querySelectorAll('.line')].map(el => ({
@@ -1400,7 +1496,7 @@ function buildReportHTML(j) {
     '<tr><td>Date</td><td>' + esc(j.date) + '</td></tr>' +
     (j.closedDate ? '<tr><td>Closed date</td><td>' + esc(j.closedDate) + '</td></tr>' : '') +
     '<tr><td>Vessel</td><td>' + esc(j.vessel) + '</td></tr>' +
-    '<tr><td>Engine number</td><td>' + esc(j.engine) + '</td></tr>' +
+    '<tr><td>Engine numbers</td><td>' + esc(jobEngines(j).join(', ')) + '</td></tr>' +
     '<tr><td>Customer technician</td><td>' + esc(j.mechanic) + '</td></tr>' +
     '<tr><td>Caudwell technician</td><td>' + esc(j.caudwellTech) + '</td></tr>' +
     '<tr><td>C car number</td><td>' + esc(j.ccar) + '</td></tr>' +
@@ -1459,15 +1555,18 @@ function jobRow(j) {
   const co = j.closeout || {};
   const row = {
     Date: j.date || '',
-    Vessel: j.vessel || '',
-    'Engine number': j.engine || '',
+    Vessel: j.vessel || ''
+  };
+  const ens = jobEngines(j);
+  for (let i = 1; i <= 4; i++) { row['Engine number ' + i] = ens[i - 1] || ''; }
+  Object.assign(row, {
     'Customer technician': j.mechanic || '',
     'Caudwell technician': j.caudwellTech || '',
     'C car number': j.ccar || '',
     'Issue number': j.issue || '',
     Customer: j.customer || '',
     'Problem definition': tidy(j.problem)
-  };
+  });
   for (let i = 1; i <= MAX_FAULTS; i++) { row['Fault code ' + i] = (j.faults || [])[i - 1] || ''; }
   row.Conclusion = tidy(j.conclusion);
   row['Parts used'] = parts;
