@@ -31,6 +31,9 @@
   textarea { min-height:70px; resize:vertical; }
   .row { display:flex; gap:10px; flex-wrap:wrap; }
   .row > div { flex:1 1 200px; }
+  .filters { margin-top:8px; }
+  .filters > div { flex:1 1 150px; }
+  .filters select { font-size:14px; padding:8px; }
   .field { position:relative; }
   .mic { position:absolute; right:6px; top:6px; width:auto; padding:4px 8px; font-size:11px; }
   button { background:var(--red); color:#fff; border:0; border-radius:6px; padding:12px 16px; font-size:12px; cursor:pointer; margin:4px 4px 4px 0; }
@@ -73,11 +76,17 @@
   #busy { display:none; position:fixed; left:0; top:0; right:0; bottom:0; z-index:9999; background:rgba(40,40,45,.55); align-items:center; justify-content:center; }
   #busy.on { display:flex; }
   #busy div { background:#fff; color:var(--dark); font-family:'Orbitron', Arial, sans-serif; font-weight:900; text-transform:uppercase; font-size:14px; padding:18px 26px; border-radius:8px; border-bottom:4px solid var(--red); }
-  .homeBtns { display:flex; gap:10px; margin-bottom:14px; }
-  .homeBtns button { flex:1; margin:0; padding:20px 8px; font-size:13px; }
+  .homeBtns { display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
+  .homeBtns button { flex:1 1 40%; margin:0; padding:20px 8px; font-size:13px; }
   .vlabel { display:flex; align-items:center; padding:6px 0; font-weight:normal; margin:0; }
   .listEdit .item { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
   .listEdit .item span { flex:1; }
+  .stats { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:6px; }
+  .stat { flex:1 1 150px; border:1px solid var(--line); border-left:4px solid var(--red); border-radius:6px; padding:10px; background:#fafafa; }
+  .stat .num { font-family:'Orbitron', Arial, sans-serif; font-weight:900; font-size:26px; }
+  .stat .lbl { font-size:12px; color:#666; text-transform:uppercase; }
+  .dashRow { padding:8px 0; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; gap:8px; }
+  .dashRow .days { font-family:'Orbitron', Arial, sans-serif; font-weight:900; font-size:13px; white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -86,6 +95,7 @@
   <div class="hdrRight">
     <span id="net">Online</span>
     <span id="sync" class="small" style="color:#fff"></span>
+    <button class="secondary" onclick="showDashboard()">Dashboard</button>
     <button class="secondary" onclick="showVessels()">Technical bulletins</button>
     <button class="secondary" onclick="showSettings()">Settings</button>
     <button onclick="newJob()">New job</button>
@@ -98,6 +108,7 @@
 <section id="listView">
   <div class="homeBtns">
     <button onclick="newJob()">New job</button>
+    <button onclick="showDashboard()">Dashboard</button>
     <button onclick="showVessels()">Technical bulletins</button>
     <button onclick="showSettings()">Settings</button>
   </div>
@@ -112,8 +123,31 @@
       <button id="tabClosed" onclick="setTab('closed')">Closed</button>
       <button id="tabAll" onclick="setTab('all')">All</button>
     </div>
+    <div class="row filters">
+      <div><select id="fVessel" onchange="filterChanged()"></select></div>
+      <div><select id="fCustomer" onchange="filterChanged()"></select></div>
+      <div><select id="fTech" onchange="filterChanged()"></select></div>
+      <div><select id="fEngine" onchange="filterChanged()"></select></div>
+    </div>
     <div id="jobList"></div>
   </div>
+</section>
+
+<!-- DASHBOARD -->
+<section id="dashView" class="hidden">
+  <div class="card">
+    <h2>Dashboard</h2>
+    <div class="stats" id="dashStats"></div>
+  </div>
+  <div class="card">
+    <h2>Open jobs: how long they have been going</h2>
+    <div id="dashOpen"></div>
+  </div>
+  <div class="card">
+    <h2>Closed jobs: how long they took</h2>
+    <div id="dashClosed"></div>
+  </div>
+  <button class="secondary" onclick="showList()">Home</button>
 </section>
 
 <!-- VESSELS -->
@@ -149,7 +183,62 @@
       <div style="flex:0 0 auto"><button onclick="addListItem('customers','newCustomer')">Add</button></div>
     </div>
   </div>
+  <div class="card listEdit">
+    <h2>Caudwell technician names</h2>
+    <div id="techItems"></div>
+    <div class="row">
+      <div><input id="newTech" placeholder="Add a technician name"></div>
+      <div style="flex:0 0 auto"><button onclick="addListItem('technicians','newTech')">Add</button></div>
+    </div>
+  </div>
+  <div class="card listEdit">
+    <h2>Close-out: Area</h2>
+    <div id="areaItems"></div>
+    <div class="row">
+      <div><input id="newArea" placeholder="Add an area"></div>
+      <div style="flex:0 0 auto"><button onclick="addListItem('areas','newArea')">Add</button></div>
+    </div>
+  </div>
+  <div class="card listEdit">
+    <h2>Close-out: Type</h2>
+    <div id="typeItems"></div>
+    <div class="row">
+      <div><input id="newType" placeholder="Add a type"></div>
+      <div style="flex:0 0 auto"><button onclick="addListItem('types','newType')">Add</button></div>
+    </div>
+  </div>
+  <div class="card listEdit">
+    <h2>Close-out: System</h2>
+    <div id="systemItems"></div>
+    <div class="row">
+      <div><input id="newSystem" placeholder="Add a system"></div>
+      <div style="flex:0 0 auto"><button onclick="addListItem('systems','newSystem')">Add</button></div>
+    </div>
+  </div>
+  <div class="card listEdit">
+    <h2>Close-out: Failure</h2>
+    <div id="failureItems"></div>
+    <div class="row">
+      <div><input id="newFailure" placeholder="Add a failure"></div>
+      <div style="flex:0 0 auto"><button onclick="addListItem('failures','newFailure')">Add</button></div>
+    </div>
+  </div>
   <button class="secondary" onclick="showList()">Home</button>
+</section>
+
+<!-- CLOSE-OUT -->
+<section id="closeView" class="hidden">
+  <div class="card">
+    <h2>Close job</h2>
+    <p class="small">Choose at least one of the four before the job can be closed.</p>
+    <label>Area</label><select id="coArea"></select>
+    <label>Type</label><select id="coType"></select>
+    <label>System</label><select id="coSystem"></select>
+    <label>Failure</label><select id="coFailure"></select>
+    <p id="coMsg" class="small" style="color:var(--red)"></p>
+  </div>
+  <button onclick="saveCloseout()">Close job</button>
+  <button class="secondary" onclick="cancelCloseout()">Cancel</button>
 </section>
 
 <!-- JOB EDITOR -->
@@ -162,19 +251,20 @@
     </div>
     <div class="row">
       <div><label>Engine number</label><input id="engine"></div>
-      <div><label>Mechanic</label><input id="mechanic"></div>
-    </div>
-    <div class="row">
       <div><label>C car number</label><input id="ccar"></div>
-      <div><label>Issue number</label><input id="issue" readonly></div>
     </div>
     <div class="row">
+      <div><label>Customer technician</label><input id="mechanic"></div>
+      <div><label>Caudwell technician</label><select id="caudwellTech"></select></div>
+    </div>
+    <div class="row">
+      <div><label>Issue number</label><input id="issue" readonly></div>
       <div><label>Status</label><select id="status" onchange="statusChanged()"><option value="open">Open</option><option value="closed">Closed</option></select></div>
     </div>
     <label>Customer</label><select id="customer"></select>
     <label>Problem definition</label>
     <div class="field"><textarea id="problem" placeholder="What is the reported problem?"></textarea><button class="mic" onclick="dictate('problem', this)">Mic</button></div>
-    <label>Fault codes</label>
+    <label>Fault codes (up to 10)</label>
     <div id="faults"></div>
   </div>
 
@@ -206,8 +296,18 @@
 let jobs = [];
 let current = null;
 let db = null;
-let settings = { vessels: [], customers: [], nextIssue: 500, nextBulletin: 10, listsUpdated: 0, listsDirty: false };
+let settings = {
+  vessels: [],
+  customers: [],
+  technicians: [],
+  areas: ['Power head', 'Gearbox', 'Lower Unit', 'Cowlings', 'VCS'],
+  types: ['Quality', 'Manufacturing', 'Engineering', 'Product Support'],
+  systems: ['Electrical', 'SW', 'Coolant', 'Raw Water', 'Coolers', 'Fuel', 'Drive train'],
+  failures: ['Broken', 'Leak', 'Workmanship'],
+  nextIssue: 500, nextBulletin: 10, listsUpdated: 0, listsDirty: false
+};
 let tab = 'open';
+let filt = { vessel: '', customer: '', tech: '', engine: '' };
 // ---- Shared Google log settings: paste your own values between the quotes ----
 const SHARE_URL = 'https://script.google.com/macros/s/AKfycbwj8btb-Lv3tldreH0Fc68boejLU9IgPM8jThZZIhp0uCa26PlQ7laT2dx1l1wN6ITkDw/exec';
 const SHARE_SECRET = 'Caudwell123';
@@ -419,7 +519,9 @@ async function doSync(j) {
 }
 
 // Send any jobs that were saved while offline or that failed
-// Vessel and customer lists are shared through the Google log, so every device has the same ones
+// The lists are shared through the Google log, so every device has the same ones
+const LIST_KEYS = ['vessels', 'customers', 'technicians', 'areas', 'types', 'systems', 'failures'];
+
 function listsChanged() {
   settings.listsUpdated = Date.now();
   settings.listsDirty = true;
@@ -431,7 +533,9 @@ async function syncSettings() {
   if (!SHARING || !navigator.onLine || !settings.listsDirty) { return; }
   try {
     const stamp = settings.listsUpdated;
-    const r = await sharePost({ action: 'saveSettings', settings: { vessels: settings.vessels, customers: settings.customers, updated: stamp } });
+    const payload = { updated: stamp };
+    LIST_KEYS.forEach(k => { payload[k] = settings[k]; });
+    const r = await sharePost({ action: 'saveSettings', settings: payload });
     if (!r.ok) { throw new Error(r.error || 'failed'); }
     if (settings.listsUpdated === stamp) { settings.listsDirty = false; persistSettings(); }
   } catch (err) { /* stays marked as unsent, tried again later */ }
@@ -443,10 +547,15 @@ async function loadSharedLists() {
     const r = await shareGet({ action: 'settings' });
     if (!r.ok) { return; }
     if (r.settings) {
-      settings.vessels = r.settings.vessels || [];
-      settings.customers = r.settings.customers || [];
+      let missing = false;
+      LIST_KEYS.forEach(k => {
+        if (Array.isArray(r.settings[k])) { settings[k] = r.settings[k]; }
+        else if (k === 'vessels' || k === 'customers') { settings[k] = []; }
+        else { missing = true; }
+      });
       settings.listsUpdated = r.settings.updated || 0;
       persistSettings();
+      if (missing) { settings.listsDirty = true; await syncSettings(); }
     } else if (settings.vessels.length || settings.customers.length) {
       settings.listsDirty = true;
       await syncSettings();
@@ -495,10 +604,39 @@ async function nextSharedIssue() {
 }
 
 function hideAll() {
-  ['listView', 'editView', 'vesselsView', 'settingsView'].forEach(id => $(id).classList.add('hidden'));
+  ['listView', 'editView', 'vesselsView', 'settingsView', 'dashView', 'closeView'].forEach(id => $(id).classList.add('hidden'));
 }
 
 function setTab(t) { tab = t; showList(); }
+
+// ---- Job list with filters ----
+function uniqSorted(arr) {
+  return [...new Set(arr.filter(Boolean))].sort();
+}
+
+function fillFilter(id, items, allLabel, val) {
+  const sel = $(id);
+  const list = items.slice();
+  if (val && !list.includes(val)) { list.push(val); }
+  sel.innerHTML = '<option value="">' + allLabel + '</option>' +
+    list.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
+  sel.value = val || '';
+}
+
+function fillFilters() {
+  fillFilter('fVessel', uniqSorted(settings.vessels.concat(jobs.map(j => j.vessel))), 'All vessels', filt.vessel);
+  fillFilter('fCustomer', uniqSorted(settings.customers.concat(jobs.map(j => j.customer))), 'All customers', filt.customer);
+  fillFilter('fTech', uniqSorted(settings.technicians.concat(jobs.map(j => j.caudwellTech))), 'All technicians', filt.tech);
+  fillFilter('fEngine', uniqSorted(jobs.map(j => j.engine)), 'All engine numbers', filt.engine);
+}
+
+function filterChanged() {
+  filt.vessel = $('fVessel').value;
+  filt.customer = $('fCustomer').value;
+  filt.tech = $('fTech').value;
+  filt.engine = $('fEngine').value;
+  showList();
+}
 
 function showList() {
   hideAll();
@@ -506,6 +644,7 @@ function showList() {
   ['open', 'closed', 'all'].forEach(t => {
     $('tab' + t.charAt(0).toUpperCase() + t.slice(1)).className = (t === tab) ? 'on' : '';
   });
+  fillFilters();
   const box = $('jobList');
   box.innerHTML = '';
   let shown = 0;
@@ -514,12 +653,17 @@ function showList() {
     const closed = j.status === 'closed';
     if (tab === 'open' && closed) { continue; }
     if (tab === 'closed' && !closed) { continue; }
+    if (filt.vessel && j.vessel !== filt.vessel) { continue; }
+    if (filt.customer && j.customer !== filt.customer) { continue; }
+    if (filt.tech && j.caudwellTech !== filt.tech) { continue; }
+    if (filt.engine && j.engine !== filt.engine) { continue; }
     shown++;
     const d = document.createElement('div');
     d.className = 'job';
     d.innerHTML = '<div><strong>' + esc(j.vessel || 'No vessel') + '</strong>' +
       '<span class="badge' + (closed ? ' closed' : '') + '">' + (closed ? 'Closed' : 'Open') + '</span>' +
-      '<br><span class="small">' + esc(j.date || '') + ' | Issue ' + esc(j.issue || '-') + ' | ' + esc(j.mechanic || '') + '</span></div>';
+      '<br><span class="small">' + esc(j.date || '') + ' | Issue ' + esc(j.issue || '-') + ' | ' + esc(j.caudwellTech || '') +
+      (j.engine ? ' | Engine ' + esc(j.engine) : '') + '</span></div>';
     const b = document.createElement('button');
     b.textContent = 'Open';
     b.onclick = () => openJob(i);
@@ -527,6 +671,54 @@ function showList() {
     box.appendChild(d);
   }
   if (!shown) { box.innerHTML = '<p class="small">No ' + (tab === 'all' ? '' : tab + ' ') + 'jobs.</p>'; }
+}
+
+// ---- Dashboard ----
+function daysBetween(a, b) {
+  const A = Date.parse(a), B = Date.parse(b);
+  if (isNaN(A) || isNaN(B)) { return null; }
+  return Math.max(0, Math.round((B - A) / 86400000));
+}
+
+function dayWord(n) { return n + (n === 1 ? ' day' : ' days'); }
+
+function showDashboard() {
+  hideAll();
+  $('dashView').classList.remove('hidden');
+  renderDashboard();
+}
+
+function dashLine(j, right) {
+  const p = tidy(j.problem);
+  const short = p.length > 80 ? p.slice(0, 80) + '...' : p;
+  return '<div class="dashRow"><div><strong>' + esc(j.vessel || 'No vessel') + '</strong> <span class="small">Issue ' + esc(j.issue || '-') + '</span>' +
+    (short ? '<br><span class="small">' + esc(short) + '</span>' : '') + '</div><div class="days">' + right + '</div></div>';
+}
+
+function renderDashboard() {
+  const today = new Date().toISOString().slice(0, 10);
+  const open = jobs.filter(j => j.status !== 'closed');
+  const closed = jobs.filter(j => j.status === 'closed');
+  const timed = closed.map(j => ({ j: j, d: daysBetween(j.date, j.closedDate) })).filter(x => x.d !== null);
+  const avg = timed.length ? (timed.reduce((s, x) => s + x.d, 0) / timed.length) : null;
+  $('dashStats').innerHTML =
+    '<div class="stat"><div class="num">' + open.length + '</div><div class="lbl">Jobs open</div></div>' +
+    '<div class="stat"><div class="num">' + closed.length + '</div><div class="lbl">Jobs closed</div></div>' +
+    '<div class="stat"><div class="num">' + (avg === null ? '-' : avg.toFixed(1)) + '</div><div class="lbl">Average days to close' +
+    (avg === null ? ' (no data yet)' : '') + '</div></div>';
+
+  const openRows = open.map(j => ({ j: j, d: daysBetween(j.date, today) })).sort((a, b) => (b.d || 0) - (a.d || 0));
+  $('dashOpen').innerHTML = openRows.length
+    ? openRows.map(x => dashLine(x.j, x.d === null ? 'No date' : dayWord(x.d) + ' open')).join('')
+    : '<p class="small">No open jobs.</p>';
+
+  const closedRows = closed.slice().sort((a, b) => String(b.closedDate || '').localeCompare(String(a.closedDate || '')));
+  $('dashClosed').innerHTML = closedRows.length
+    ? closedRows.map(j => {
+        const d = daysBetween(j.date, j.closedDate);
+        return dashLine(j, d === null ? 'No close date' : dayWord(d) + ' to close');
+      }).join('')
+    : '<p class="small">No closed jobs.</p>';
 }
 
 // ---- Settings ----
@@ -537,7 +729,8 @@ function showSettings() {
 }
 
 function renderSettings() {
-  [['vessels', 'vesselItems'], ['customers', 'customerItems']].forEach(pair => {
+  [['vessels', 'vesselItems'], ['customers', 'customerItems'], ['technicians', 'techItems'],
+   ['areas', 'areaItems'], ['types', 'typeItems'], ['systems', 'systemItems'], ['failures', 'failureItems']].forEach(pair => {
     const box = $(pair[1]);
     box.innerHTML = '';
     settings[pair[0]].forEach((name, i) => {
@@ -592,6 +785,8 @@ async function newJob() {
     date: new Date().toISOString().slice(0, 10),
     issue: issue,
     status: 'open',
+    closedDate: '',
+    closeout: {},
     lines: [],
     tb: false,
     tbNumber: '',
@@ -612,13 +807,59 @@ async function saveAndBack() {
   syncJob(current);
 }
 
-// Choosing Open or Closed saves the job straight away and refreshes the sheet row and PDF
+// Choosing Closed opens the close-out screen first. Choosing Open saves straight away.
 function statusChanged() {
+  const prev = current.status === 'closed' ? 'closed' : 'open';
   readForm();
+  const want = current.status;
+  if (want === 'closed' && prev !== 'closed') {
+    current.status = prev;
+    touch(current);
+    persist();
+    openCloseout();
+    return;
+  }
+  if (want === 'open' && prev === 'closed') { current.closedDate = ''; }
   touch(current);
   persist();
   updateStatus();
   syncJob(current);
+}
+
+// ---- Close-out screen ----
+function openCloseout() {
+  const c = current.closeout || {};
+  fillSelect('coArea', settings.areas, c.area);
+  fillSelect('coType', settings.types, c.type);
+  fillSelect('coSystem', settings.systems, c.system);
+  fillSelect('coFailure', settings.failures, c.failure);
+  $('coMsg').textContent = '';
+  hideAll();
+  $('closeView').classList.remove('hidden');
+}
+
+function saveCloseout() {
+  const c = {
+    area: $('coArea').value,
+    type: $('coType').value,
+    system: $('coSystem').value,
+    failure: $('coFailure').value
+  };
+  if (!c.area && !c.type && !c.system && !c.failure) {
+    $('coMsg').textContent = 'Choose at least one of Area, Type, System or Failure to close this job.';
+    return;
+  }
+  current.closeout = c;
+  current.status = 'closed';
+  current.closedDate = new Date().toISOString().slice(0, 10);
+  touch(current);
+  persist();
+  syncJob(current);
+  fillForm();
+}
+
+function cancelCloseout() {
+  fillForm();
 }
 
 async function deleteJob() {
@@ -649,8 +890,12 @@ function updateStatus() {
   $('status').value = closed ? 'closed' : 'open';
 }
 
+// ---- Fault codes (up to 10) ----
+const MAX_FAULTS = 10;
+
 function addFaultBox(value) {
   const box = $('faults');
+  if (box.querySelectorAll('.faultIn').length >= MAX_FAULTS) { return; }
   const row = document.createElement('div');
   row.className = 'faultRow';
   const inp = document.createElement('input');
@@ -667,7 +912,7 @@ function addFaultBox(value) {
 
 function renderFaults() {
   $('faults').innerHTML = '';
-  (current.faults || []).forEach(addFaultBox);
+  (current.faults || []).slice(0, MAX_FAULTS).forEach(addFaultBox);
   addFaultBox();
 }
 
@@ -885,12 +1130,14 @@ function renderBulletins(box, names) {
 }
 
 // ---- Form ----
+// 'mechanic' is the Customer technician field. It keeps its old name so older jobs keep their data.
 const FIELDS = ['date', 'engine', 'mechanic', 'ccar', 'issue', 'problem', 'conclusion'];
 
 function fillForm() {
   FIELDS.forEach(f => { $(f).value = current[f] || ''; });
   fillSelect('vessel', settings.vessels, current.vessel);
   fillSelect('customer', settings.customers, current.customer);
+  fillSelect('caudwellTech', settings.technicians, current.caudwellTech);
   $('tb').checked = !!current.tb;
   $('status').value = current.status === 'closed' ? 'closed' : 'open';
   renderLines();
@@ -906,8 +1153,9 @@ function readForm() {
   current.status = $('status').value;
   current.vessel = $('vessel').value;
   current.customer = $('customer').value;
+  current.caudwellTech = $('caudwellTech').value;
   current.tb = $('tb').checked;
-  current.faults = [...document.querySelectorAll('.faultIn')].map(i => i.value.trim()).filter(Boolean);
+  current.faults = [...document.querySelectorAll('.faultIn')].map(i => i.value.trim()).filter(Boolean).slice(0, MAX_FAULTS);
   current.lines = [...document.querySelectorAll('.line')].map(el => ({
     action: el.querySelector('.action').value,
     result: el.querySelector('.result').value,
@@ -1085,11 +1333,12 @@ function tidy(text) {
 }
 
 function esc(s) {
-  return String(s || '').replace(/[&<>"]/g, c => ({ '&': '&', '<': '<', '>': '>', '"': '"' }[c]));
+  return String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
 // ---- Report ----
 function buildReportHTML(j) {
+  const co = j.closeout || {};
   let h = '<h2>Job report</h2>';
   h += '<h3>Problem definition</h3><div class="concl">' + esc(tidy(j.problem) || 'No problem entered.') + '</div>';
   if ((j.faults || []).length) { h += '<h3>Fault codes</h3><div class="concl">' + esc(j.faults.join(', ')) + '</div>'; }
@@ -1097,12 +1346,21 @@ function buildReportHTML(j) {
   h += '<h3>Job details</h3><table class="meta">' +
     '<tr><td>Status</td><td>' + (j.status === 'closed' ? 'Closed' : 'Open') + '</td></tr>' +
     '<tr><td>Date</td><td>' + esc(j.date) + '</td></tr>' +
+    (j.closedDate ? '<tr><td>Closed date</td><td>' + esc(j.closedDate) + '</td></tr>' : '') +
     '<tr><td>Vessel</td><td>' + esc(j.vessel) + '</td></tr>' +
     '<tr><td>Engine number</td><td>' + esc(j.engine) + '</td></tr>' +
-    '<tr><td>Mechanic</td><td>' + esc(j.mechanic) + '</td></tr>' +
+    '<tr><td>Customer technician</td><td>' + esc(j.mechanic) + '</td></tr>' +
+    '<tr><td>Caudwell technician</td><td>' + esc(j.caudwellTech) + '</td></tr>' +
     '<tr><td>C car number</td><td>' + esc(j.ccar) + '</td></tr>' +
     '<tr><td>Issue number</td><td>' + esc(j.issue) + '</td></tr>' +
     '<tr><td>Customer</td><td>' + esc(j.customer) + '</td></tr></table>';
+  if (co.area || co.type || co.system || co.failure) {
+    h += '<h3>Close-out</h3><table class="meta">' +
+      '<tr><td>Area</td><td>' + esc(co.area) + '</td></tr>' +
+      '<tr><td>Type</td><td>' + esc(co.type) + '</td></tr>' +
+      '<tr><td>System</td><td>' + esc(co.system) + '</td></tr>' +
+      '<tr><td>Failure</td><td>' + esc(co.failure) + '</td></tr></table>';
+  }
   if (j.tb) {
     h += '<h3>Technical bulletin ' + esc(j.tbNumber || 'pending') + '</h3>';
     if ((j.tbVessels || []).length) {
@@ -1142,25 +1400,34 @@ function allParts(j) {
 }
 
 // ---- Export ----
+// One row per job. Ten fault code slots, then the four close-out columns.
 function jobRow(j) {
   const parts = allParts(j).map(p => p.name + (p.no ? ' (' + p.no + ')' : '') + (p.qty ? ' x' + p.qty : '')).join('; ');
   const work = (j.lines || []).map(l => tidy(l.action) + (l.result ? ' -> ' + tidy(l.result) : '')).join(' | ');
-  return {
+  const co = j.closeout || {};
+  const row = {
     Date: j.date || '',
     Vessel: j.vessel || '',
     'Engine number': j.engine || '',
-    Mechanic: j.mechanic || '',
+    'Customer technician': j.mechanic || '',
+    'Caudwell technician': j.caudwellTech || '',
     'C car number': j.ccar || '',
     'Issue number': j.issue || '',
     Customer: j.customer || '',
-    'Problem definition': tidy(j.problem),
-    'Fault codes': (j.faults || []).join('; '),
-    Conclusion: tidy(j.conclusion),
-    'Parts used': parts,
-    'Work done': work,
-    Status: j.status === 'closed' ? 'Closed' : 'Open',
-    'Other vessels needing the fix': tbText(j)
+    'Problem definition': tidy(j.problem)
   };
+  for (let i = 1; i <= MAX_FAULTS; i++) { row['Fault code ' + i] = (j.faults || [])[i - 1] || ''; }
+  row.Conclusion = tidy(j.conclusion);
+  row['Parts used'] = parts;
+  row['Work done'] = work;
+  row.Status = j.status === 'closed' ? 'Closed' : 'Open';
+  row['Closed date'] = j.closedDate || '';
+  row.Area = co.area || '';
+  row.Type = co.type || '';
+  row.System = co.system || '';
+  row.Failure = co.failure || '';
+  row['Other vessels needing the fix'] = tbText(j);
+  return row;
 }
 
 // ---- Online badge and offline worker ----
